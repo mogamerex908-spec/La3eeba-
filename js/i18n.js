@@ -118,7 +118,7 @@ const AR = {
   "You need an account to register a team.": "تحتاج إلى حساب لتسجّل فريقًا.",
   "You need an account to open the admin page.": "تحتاج إلى حساب لتفتح صفحة الإدارة.",
   "Date to be announced": "سيُعلن الموعد لاحقًا",
-  "Friday 25 December 2026": "الجمعة 25 ديسمبر 2026",
+  "Wednesday 23 December 2026": "الأربعاء 23 ديسمبر 2026",
   "Venue to be announced": "سيُعلن المكان لاحقًا",
   "La3eeba Cup – Season 1": "كأس لعيبة – الموسم الأول",
   "Copy": "نسخ",
