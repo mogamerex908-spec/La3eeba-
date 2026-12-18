@@ -6,10 +6,12 @@
 //    (data is only saved in this browser). Paste the keys from
 //    Firebase console > Project settings > Your apps > Web app.
 export const FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  appId: ""
+  apiKey: "AIzaSyDTdXP_mTDMnYVDFEyqGGByVYnIzHbUcWM",
+  authDomain: "la3eeba-dfbc5.firebaseapp.com",
+  projectId: "la3eeba-dfbc5",
+  storageBucket: "la3eeba-dfbc5.firebasestorage.app",
+  messagingSenderId: "606410504697",
+  appId: "1:606410504697:web:d02096386475eb76862528"
 };
 
 // 2) Admin emails. People who sign up with these emails see the
