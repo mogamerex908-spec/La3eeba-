@@ -62,7 +62,7 @@ How payment works: the captain pays with InstaPay, then types the InstaPay refer
 (and their phone number, and optionally a receipt screenshot) on the My team page. The team
 shows as "Payment being checked". You open Admin, check the money arrived in your InstaPay,
 and press **Confirm**. Only then does the team appear on the tournament page and count
-toward the 32.
+toward the limit (32 teams in football, 16 in padel).
 
 ## How cards level up
 

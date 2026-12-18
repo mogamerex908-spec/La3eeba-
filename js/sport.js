@@ -66,7 +66,7 @@ export const SPORTS = {
     score: "sets", xp: { tournaments: 100, wins: 40, sets: 25, titles: 200 },
     tx: {
       teamSize: "2 players per team",
-      lead: "32 teams. Two players each. {prize} for the champions.",
+      lead: "16 teams. Two players each. {prize} for the champions.",
       build: "The captain adds a partner with a name, photo and skills.",
       scoreName: "Sets won", topScore: "Most sets won", eachScore: "Each set you win",
       grow: "Players linked to an account show their level. Their cards grow with every tournament, win and set.",

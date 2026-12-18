@@ -44,7 +44,7 @@ export const TOURNAMENTS = {
   padel: {
     id: "padel-season-1",
     name: "La3eeba Padel Cup – Season 1",
-    maxTeams: 32,
+    maxTeams: 16,
     playersPerTeam: 2,
     entryFee: 1000,          // EGP per team
     prizes: { first: 10000, second: 5000, third: 1000 }, // same ratio as football

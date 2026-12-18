@@ -56,7 +56,7 @@ const AR = {
   "Padel admin": "إدارة البادل",
 
   // padel
-  "32 teams. Two players each. {prize} for the champions.": "32 فريقًا، في كل فريق لاعبان. الجائزة الكبرى {prize} للأبطال.",
+  "16 teams. Two players each. {prize} for the champions.": "16 فريقًا، في كل فريق لاعبان. الجائزة الكبرى {prize} للأبطال.",
   "The captain adds a partner with a name, photo and skills.": "يضيف الكابتن زميله باسمه وصورته ومهاراته.",
   "Left side": "الجهة اليسرى",
   "Right side": "الجهة اليمنى",
