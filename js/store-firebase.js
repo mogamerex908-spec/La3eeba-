@@ -20,6 +20,14 @@ export const store = {
   },
   onAuth(cb) { A.onAuthStateChanged(auth, (u) => { user = u; cb(u ? { uid: u.uid, email: u.email || "" } : null); }); },
   currentUser() { return user ? { uid: user.uid, email: user.email || "" } : null; },
+  // The admin's email must be verified. After clicking the email link, this picks it up without logging out.
+  async checkVerified() {
+    if (!auth.currentUser) return false;
+    if (!auth.currentUser.emailVerified) { try { await auth.currentUser.reload(); } catch (e) {} }
+    if (auth.currentUser.emailVerified) { try { await auth.currentUser.getIdToken(true); } catch (e) {} }
+    user = auth.currentUser; return !!user.emailVerified;
+  },
+  async resendVerification() { if (auth.currentUser) await A.sendEmailVerification(auth.currentUser); },
   async signUp(email, pw) {
     try { const c = await A.createUserWithEmailAndPassword(auth, email.trim(), pw); A.sendEmailVerification(c.user).catch(() => {}); return { uid: c.user.uid, email: c.user.email }; }
     catch (e) { throw nice(e); }

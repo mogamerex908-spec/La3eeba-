@@ -669,6 +669,14 @@ async function myTeam(put) {
 async function admin(put) {
   if (!me) return needLogin(put, "You need an account to open the admin page.");
   if (!isAdmin()) return put(`<div class="wrap section"><h2>${t("Admins only")}</h2><p class="mute">${t("This page is for the organizer.")}</p></div>`);
+  if (S.mode === "live" && !(await S.checkVerified())) {
+    const ok0 = put(`<div class="wrap section narrow"><h2>${t("Verify your email first")}</h2><p class="mute">${t("We sent a verification link to {email}. Open it, then come back and press Check again.", { email: `<span dir="ltr">${esc(me.email)}</span>` })}</p><div class="row"><button class="btn" id="vCheck">${t("Check again")}</button><button class="btn ghost" id="vSend">${t("Send the link again")}</button></div></div>`);
+    if (ok0) {
+      document.getElementById("vCheck").addEventListener("click", () => route(false));
+      document.getElementById("vSend").addEventListener("click", async () => { try { await S.resendVerification(); toast(t("Link sent. Check your inbox and spam folder.")); } catch (x) { toast(t("Please wait a minute, then try again.")); } });
+    }
+    return;
+  }
   const [{ teams, pm }, , results] = await Promise.all([loadAll(), S.listMatches(), S.getResults()]);
   const privs = Object.fromEntries(await Promise.all(teams.map(async (x) => [x.id, await S.getPrivate(x.id)])));
   const order = { pending: 0, draft: 1, confirmed: 2 };

@@ -40,6 +40,12 @@ const AR = {
   "La3eeba Cup – Season 1": "كأس لعيبة – الموسم الأول",
   "Copy": "نسخ",
   "Copied": "تم النسخ",
+  "Verify your email first": "أكّد بريدك الإلكتروني أولًا",
+  "We sent a verification link to {email}. Open it, then come back and press Check again.": "أرسلنا رابط تأكيد إلى {email}. افتحه، ثم ارجع هنا واضغط «تحقّق مرة أخرى».",
+  "Check again": "تحقّق مرة أخرى",
+  "Send the link again": "أرسل الرابط مرة أخرى",
+  "Link sent. Check your inbox and spam folder.": "تم إرسال الرابط. راجع البريد الوارد ومجلد الرسائل غير المرغوب فيها.",
+  "Please wait a minute, then try again.": "انتظر دقيقة، ثم حاول مرة أخرى.",
   "Choose a photo": "اختر صورة",
   "No photo chosen": "لم تُختر صورة بعد",
 
