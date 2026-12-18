@@ -1,0 +1,44 @@
+rules_version = '2';
+// La3eeba Tournaments database rules.
+// Put your admin email(s) in the list below (same as ADMIN_EMAILS in js/config.js).
+// Admins must click the "verify your email" link that Firebase sends after sign-up.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email in ['mogamerex908@gmail.com']
+        && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Player cards. Anyone can look. Players edit their own card but not their stats.
+    match /profiles/{uid} {
+      allow read: if true;
+      allow create: if isOwner(uid)
+        && request.resource.data.stats == {'tournaments': 0, 'goals': 0, 'wins': 0, 'titles': 0};
+      allow update: if (isOwner(uid) && request.resource.data.stats == resource.data.stats) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Teams. One team per captain (the document id is the captain's id).
+    // Captains can never confirm their own team; only admins can.
+    match /teams/{uid} {
+      allow read: if true;
+      allow create: if isOwner(uid) && request.resource.data.status in ['draft', 'pending'];
+      allow update: if (isOwner(uid)
+          && resource.data.status != 'confirmed'
+          && request.resource.data.status in ['draft', 'pending'])
+        || isAdmin();
+      allow delete: if (isOwner(uid) && resource.data.status != 'confirmed') || isAdmin();
+
+      // Phone number and receipt: only the captain and admins.
+      match /private/{doc} {
+        allow read, write: if isOwner(uid) || isAdmin();
+      }
+    }
+
+    match /matches/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /meta/{id} { allow read: if true; allow write: if isAdmin(); }
+  }
+}
