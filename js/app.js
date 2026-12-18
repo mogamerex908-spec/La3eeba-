@@ -1,20 +1,36 @@
 // La3eeba Tournaments – pages and actions.
 import { getStore } from "./store.js";
-import { TOURNAMENT as T, INSTAPAY_LINK, INSTAPAY_ADDRESS, ADMIN_EMAILS } from "./config.js";
-import { esc, EXAMPLE_FACE, cardHTML, cardData, POSITIONS, KEYS, MIN, MAX, BUDGET, teamRating, XP, longName, posName } from "./cards.js";
+import { TOURNAMENTS, AGE, INSTAPAY_LINK, INSTAPAY_ADDRESS, ADMIN_EMAILS } from "./config.js";
+import { SPORTS, sport, D, T, L, useSport, savedSport, ART, ICON } from "./sport.js";
+import { esc, exampleFace, cardHTML, cardData, MIN, MAX, BUDGET, teamRating, longName, posName } from "./cards.js";
 import { t, getLang, setLang, applyDoc, money } from "./i18n.js";
 
 {
 const app = document.getElementById("app");
 const nav = document.getElementById("nav");
-let S = null, me = null, myProfile = null, tok = 0;
+let S = null, me = null, myUser = null, myProfile = null, tok = 0;
+let ready = Promise.resolve();  // resolves once the signed-in person's details are loaded
+let typed = {};                 // what is typed in the open form, kept if the page reloads for an update
+const hot = self.claude?.hot;
 
 const color = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "#f2c14e");
 const initials = (n) => esc(String(n || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase());
 const safeImg = (src) => (typeof src === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src) ? src : "");
 const isAdmin = () => !!me && (S.mode === "preview" || ADMIN_EMAILS.map((e) => e.toLowerCase()).includes((me.email || "").toLowerCase()));
 const newCode = () => Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
-const defaultAttrs = () => Object.fromEntries(KEYS.map((k) => [k, 55]));
+const defaultAttrs = () => Object.fromEntries(D.keys.map((k) => [k, 55]));
+
+// ---------- age limit ----------
+const ages = () => t("Born {from} to {to}", AGE);
+// Returns a message when a birth year is not allowed, or "" when it is fine.
+function yearError(v) {
+  const y = /^\d{4}$/.test(String(v).trim()) ? +v : 0;
+  if (!y) return t("Please type the birth year with 4 numbers, for example {y}.", { y: AGE.to - 2 });
+  if (y < AGE.from) return t("The age limit is {from}. Players must be born in {from} or later.", AGE);
+  if (y > AGE.to) return t("The youngest players must be born in {to} or earlier.", AGE);
+  return "";
+}
+const yearInput = (id, v) => `<label>${t("Birth year")}<input id="${id}" type="number" inputmode="numeric" min="${AGE.from}" max="${AGE.to}" placeholder="${AGE.from}–${AGE.to}" value="${esc(v || "")}"></label>`;
 
 function toast(msg) {
   const el = document.getElementById("toast");
@@ -56,12 +72,32 @@ async function boot() {
   try { S = await getStore(); }
   catch (e) { app.innerHTML = `<div class="wrap section"><h2>${t("The site could not start")}</h2><p class="mute">${esc(e.message)}</p></div>`; return; }
   previewBar();
-  S.onAuth(async (u) => {
-    me = u;
-    myProfile = u ? await S.getProfile(u.uid) : null;
+  if (!location.hash) window.history.replaceState(null, "", L("home", savedSport()));
+  S.onAuth((u) => {
+    me = u; myUser = null; myProfile = null;
+    ready = (async () => {
+      if (!u) return;
+      myUser = (await S.getUser(u.uid)) || {};
+      // Accounts made before padel was added already have a football card.
+      if (!myUser.sport) { S.use("football"); if (await S.getProfile(u.uid)) myUser.sport = "football"; S.use(sport); }
+    })().catch((e) => { console.error(e); myUser ||= {}; });
     route();
   });
   addEventListener("hashchange", () => route());
+  // If the page reloads because of an update, put back what was typed.
+  app.addEventListener("input", (e) => {
+    const el = e.target; if (!el.id || /password|file/.test(el.type)) return;
+    typed[el.id] = el.value;
+    hot?.snapshot(() => ({ hash: location.hash, typed }));
+  });
+  hot?.ready?.(async (d) => {
+    if (!d?.typed || d.hash !== location.hash) return;
+    await new Promise((r) => setTimeout(r, 400));
+    const put = (id) => { const el = document.getElementById(id); if (!el || el.value === d.typed[id]) return; el.value = d.typed[id]; for (const x of ["input", "change"]) el.dispatchEvent(new Event(x, { bubbles: true })); };
+    const ids = Object.keys(d.typed), isRange = (id) => document.getElementById(id)?.type === "range";
+    ids.filter((id) => !isRange(id)).forEach(put);
+    ids.filter(isRange).forEach(put); ids.filter(isRange).forEach(put);
+  });
 }
 
 function previewBar() {
@@ -69,29 +105,48 @@ function previewBar() {
   const bar = document.getElementById("previewBar");
   bar.hidden = false;
   bar.innerHTML = `${t("Preview mode: sample teams, and anything you add is saved only in this browser.")} <button id="resetPrev">${t("Reset preview")}</button>`;
-  bar.querySelector("#resetPrev").addEventListener("click", async () => { await S.resetPreview(); toast(t("Preview data reset")); location.hash = "#home"; route(); });
+  bar.querySelector("#resetPrev").addEventListener("click", async () => { await S.resetPreview(); toast(t("Preview data reset")); location.hash = L("home"); route(); });
 }
 
 function renderNav() {
-  const h = location.hash || "#home";
-  const links = [["#tournament", "Tournament"], ["#players", "Players"], ["#rules", "How it works"]];
+  const h = location.hash || L("home");
+  const links = [[L("tournament"), "Tournament"], [L("players"), "Players"], [L("rules"), "How it works"]];
   if (me) {
-    links.push(["#team", "My team"], ["#me", myProfile ? "My card" : "Make my card"]);
-    if (isAdmin()) links.push(["#admin", "Admin"]);
+    links.push([L("team"), "My team"], [L("me"), myProfile ? "My card" : "Make my card"]);
+    if (isAdmin()) links.push([L("admin"), "Admin"]);
     links.push(["#logout", "Log out"]);
   } else links.push(["#login", "Log in"], ["#signup", "Sign up", "cta"]);
   nav.innerHTML = links.map(([href, s, c]) => `<a href="${href}" class="${c || ""} ${h === href ? "on" : ""}">${t(s)}</a>`).join("");
+  // Football | Padel: opens the same page for the other sport.
+  const page = h.slice(1).replace(/^padel-/, "");
+  const same = /^(tournament|players|rules|team|me|admin)$/.test(page) ? page : page.startsWith("team-") ? "tournament" : page.startsWith("player-") ? "players" : "home";
+  const bar = document.getElementById("sports");
+  bar.setAttribute("aria-label", t("Choose a sport"));
+  bar.innerHTML = Object.keys(SPORTS).map((id) => `<a href="${L(same, id)}" class="${id === sport ? "on" : ""}"${id === sport ? ' aria-current="true"' : ""}>${ICON[id]}<span>${t(SPORTS[id].name)}</span></a>`).join("");
+  document.querySelectorAll("[data-page]").forEach((a) => a.setAttribute("href", L(a.dataset.page)));
+  document.getElementById("brandLogo").src = D.logo; document.getElementById("footLogo").src = D.logoWide;
 }
 
 async function route(scroll = true) {
   const my = ++tok;
   const put = (html) => { if (my === tok) { app.innerHTML = html; labelTables(app); fileInputs(app); return true; } return false; };
-  const h = (location.hash.slice(1) || "home");
+  const raw = location.hash.slice(1) || "home";
+  const h = raw.replace(/^padel-/, "");
+  // These pages belong to no sport, so they keep the one that is open.
+  const want = /^(signup|login|logout|choose)$/.test(raw) ? (document.documentElement.dataset.sport || savedSport()) : raw !== h || raw === "padel" ? "padel" : "football";
+  useSport(want); S.use(want);
+  if (scroll) { window.scrollTo(0, 0); typed = {}; }
   renderNav();
-  if (scroll) window.scrollTo(0, 0);
   try {
-    if (h === "logout") { window.history.replaceState(null, "", "#home"); await S.logOut(); return route(); }
-    if (h === "home") return await home(put);
+    await ready;
+    if (my !== tok) return;
+    myProfile = me ? await S.getProfile(me.uid) : null;
+    if (my !== tok) return;
+    renderNav();
+    // A new account picks a sport before anything else.
+    if (h === "choose" || (me && !myUser?.sport && /^(home|padel|me|team)$/.test(h))) return choose(put);
+    if (h === "logout") { window.history.replaceState(null, "", L("home")); await S.logOut(); return route(); }
+    if (h === "home" || h === "padel") return await home(put);
     if (h === "tournament") return await tournament(put);
     if (h === "players") return await players(put);
     if (h === "rules") return rules(put);
@@ -102,10 +157,10 @@ async function route(scroll = true) {
     if (h === "admin") return await admin(put);
     if (h.startsWith("team-")) return await teamPage(put, h.slice(5));
     if (h.startsWith("player-")) return await playerPage(put, h.slice(7));
-    put(`<div class="wrap section"><h2>${t("Page not found")}</h2><p><a href="#home">${t("Go to the home page")}</a></p></div>`);
+    put(`<div class="wrap section"><h2>${t("Page not found")}</h2><p><a href="${L("home")}">${t("Go to the home page")}</a></p></div>`);
   } catch (e) {
     console.error(e);
-    put(`<div class="wrap section"><h2>${t("Something went wrong")}</h2><p class="mute">${esc(t(e.message))}</p><p><a href="#home">${t("Go to the home page")}</a></p></div>`);
+    put(`<div class="wrap section"><h2>${t("Something went wrong")}</h2><p class="mute">${esc(t(e.message))}</p><p><a href="${L("home")}">${t("Go to the home page")}</a></p></div>`);
   }
 }
 
@@ -135,7 +190,7 @@ function countBlock(n) {
   return `<div class="count"><span dir="ltr">${n} / ${T.maxTeams}</span> <small>${t("teams confirmed")}</small></div>${slotsBar(n)}`;
 }
 function teamTile(x) {
-  return `<a class="tile" href="#team-${esc(x.id)}" style="--tc:${color(x.color)}">
+  return `<a class="tile" href="${L("team-")}${esc(x.id)}" style="--tc:${color(x.color)}">
     <span class="rate">${x.rating || "–"}</span>
     <h3>${esc(x.name)}</h3>
     <div class="small mute">${t("Captain")}: ${esc(x.captainName || "")}</div>
@@ -150,35 +205,71 @@ function statusBadge(s) {
 function needLogin(put, what) {
   put(`<div class="wrap section"><div class="panel narrow"><h2>${t("Log in first")}</h2><p>${t(what)}</p><div class="row"><a class="btn" href="#signup">${t("Sign up")}</a><a class="btn ghost" href="#login">${t("Log in")}</a></div></div></div>`);
 }
-const when = () => `${t(T.dateText)} · ${t(T.venueText)}`;
+const facts = () => `<ul class="facts"><li><span>${t("Where")}</span><b>${t(T.venueText)}</b></li><li><span>${t("Ages")}</span><b>${ages()}</b></li><li><span>${t("When")}</span><b>${t(T.dateText)}</b></li></ul>`;
+
+// ---------- the two tournaments ----------
+// As links for visitors, or as buttons on the page where a new account picks a sport.
+function sportTiles(pick) {
+  return `<div class="picks">${Object.keys(SPORTS).map((id) => {
+    const x = TOURNAMENTS[id], d = SPORTS[id];
+    return `<article class="pick pick-${id}"><div class="pick-art">${ART[id]}</div><div class="pick-in">
+      <h3>${t(d.name)}</h3>
+      <p>${t(d.tx.teamSize)} · ${t("{n} teams", { n: x.maxTeams })}</p>
+      <dl><div><dt>${t("Entry per team")}</dt><dd>${money(x.entryFee)}</dd></div><div><dt>${t("1st place")}</dt><dd>${money(x.prizes.first)}</dd></div><div><dt>${t("2nd place")}</dt><dd>${money(x.prizes.second)}</dd></div><div><dt>${t("3rd place")}</dt><dd>${t("Entry back")}</dd></div></dl>
+      ${pick ? `<button class="btn" type="button" data-pick="${id}">${t(id === "padel" ? "Choose padel" : "Choose football")}</button>` : `<a class="btn" href="${L("tournament", id)}">${t(id === "padel" ? "See the padel tournament" : "See the football tournament")}</a>`}
+    </div></article>`;
+  }).join("")}</div>`;
+}
+function choose(put) {
+  if (!me) return needLogin(put, "You need an account to choose a tournament.");
+  const ok = put(`<section class="section"><div class="wrap">
+    <h1>${t("Choose your tournament")}</h1>
+    <p class="mute">${t("Both are in {place}, for players born {from} to {to}. You can join both: each sport has its own card and team, and you can switch at the top of the page.", { place: t(T.venueText), ...AGE })}</p>
+    ${sportTiles(true)}
+    <p class="err" id="err"></p>
+  </div></section>`);
+  if (!ok) return;
+  app.querySelector(".picks").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-pick]"); if (!b) return;
+    const id = b.dataset.pick;
+    try {
+      await S.saveUser(me.uid, { sport: id }); myUser = { ...myUser, sport: id };
+      S.use(id); const has = await S.getProfile(me.uid);
+      location.hash = L(has ? "team" : "me", id);
+    } catch (x) { document.getElementById("err").textContent = t(x.message); }
+  });
+}
 
 // ---------- home ----------
 async function home(put) {
   const { teams, profiles, pm } = await loadAll();
   const conf = confirmedOf(teams);
   let top = profiles.map((p) => cardData(p)).sort((a, b) => b.ovr - a.ovr).slice(0, 3);
-  if (top.length < 3) top = [["CM", 68], ["ST", 78], ["GK", 58]].map(([pos, v]) => cardData({ cardName: t("Your name"), position: pos, attrs: Object.fromEntries(KEYS.map((k) => [k, v])), stats: {} }));
+  if (top.length < 3) top = D.examples.map(([pos, v]) => cardData({ cardName: t("Your name"), position: pos, attrs: Object.fromEntries(D.keys.map((k) => [k, v])), stats: {} }));
   const order = [top[1], top[0], top[2]].filter(Boolean);
   const myTeamExists = me && teams.some((x) => x.id === me.uid);
   const cta = !me
-    ? `<a class="btn" href="#signup">${t("Create your player card")}</a><a class="btn ghost" href="#tournament">${t("See the teams")}</a>`
-    : myTeamExists ? `<a class="btn" href="#team">${t("Open my team")}</a><a class="btn ghost" href="#tournament">${t("See the teams")}</a>`
-      : `<a class="btn" href="#team">${t("Register your team")}</a><a class="btn ghost" href="#me">${t(myProfile ? "My card" : "Make my card")}</a>`;
+    ? `<a class="btn" href="#signup">${t("Create your player card")}</a><a class="btn ghost" href="${L("tournament")}">${t("See the teams")}</a>`
+    : myTeamExists ? `<a class="btn" href="${L("team")}">${t("Open my team")}</a><a class="btn ghost" href="${L("tournament")}">${t("See the teams")}</a>`
+      : `<a class="btn" href="${L("team")}">${t("Register your team")}</a><a class="btn ghost" href="${L("me")}">${t(myProfile ? "My card" : "Make my card")}</a>`;
   put(`
   <section class="hero"><div class="wrap hero-in">
     <div>
-      <img src="logo.svg" alt="" class="hero-logo">
-      <h1>${t("La3eeba Tournaments")}</h1>
-      <p class="lead">${t("32 teams. Five players each. {prize} for the champions.", { prize: money(T.prizes.first) })}</p>
+      <img src="${D.logo}" alt="" class="hero-logo">
+      <h1>${t(sport === "padel" ? "La3eeba Padel" : "La3eeba Tournaments")}</h1>
+      <p class="lead">${t(D.tx.lead, { prize: money(T.prizes.first) })}</p>
       ${countBlock(conf.length)}
-      <p class="mute small">${t("Spots left: {n}", { n: T.maxTeams - conf.length })} · ${when()}</p>
+      <p class="mute small">${t("Spots left: {n}", { n: T.maxTeams - conf.length })}</p>
+      ${facts()}
       <div class="row">${cta}</div>
     </div>
-    <div class="hero-cards"><div class="hc">${order.map((p) => cardHTML(p, { link: p.uid ? "#player-" + p.uid : "" })).join("")}</div></div>
+    <div class="hero-cards"><div class="hc">${order.map((p) => cardHTML(p, { link: p.uid ? L("player-") + p.uid : "" })).join("")}</div></div>
   </div></section>
 
+  ${me ? "" : `<section class="section pb0"><div class="wrap"><h2>${t("Two tournaments in Sheikh Zayed")}</h2>${sportTiles(false)}</div></section>`}
+
   <section class="section"><div class="wrap">
-    <h2>${t("Prize money")}</h2>
+    <h2>${t(sport === "padel" ? "Padel prize money" : "Football prize money")}</h2>
     <p class="mute">${t("Entry is {fee} per team, paid with InstaPay.", { fee: money(T.entryFee) })}</p>
     <div class="prizes">
       <div class="prize p1"><span>${t("1st place")}</span><b>${money(T.prizes.first)}</b></div>
@@ -190,16 +281,16 @@ async function home(put) {
   <section class="section pt0"><div class="wrap">
     <h2>${t("How to join")}</h2>
     <ol class="steps">
-      <li><b>${t("Sign up")}</b>${t("Make an account with your email.")}</li>
+      <li><b>${t("Sign up")}</b>${t("Make an account with your email, then choose football or padel.")}</li>
       <li><b>${t("Make your card")}</b>${t("Add your photo, position and skills. Your card levels up as you play.")}</li>
-      <li><b>${t("Build your team")}</b>${t("The captain adds 5 players with names, photos and skills.")}</li>
+      <li><b>${t("Build your team")}</b>${t(D.tx.build)}</li>
       <li><b>${t("Pay {fee}", { fee: money(T.entryFee) })}</b>${t("Pay with InstaPay and send the reference number.")}</li>
       <li><b>${t("Get confirmed")}</b>${t("The organizer checks the payment and your team goes on the tournament page.")}</li>
     </ol>
   </div></section>
 
   ${conf.length ? `<section class="section pt0"><div class="wrap">
-    <div class="row between"><h2>${t("Confirmed teams")}</h2><a href="#tournament">${t("See all")}</a></div>
+    <div class="row between"><h2>${t("Confirmed teams")}</h2><a href="${L("tournament")}">${t("See all")}</a></div>
     <div class="teams">${conf.slice(-6).reverse().map((x) => teamTile(teamInfo(x, pm))).join("")}</div>
   </div></section>` : ""}`);
 }
@@ -216,8 +307,9 @@ async function tournament(put) {
     <h1>${t(T.name)}</h1>
     ${countBlock(conf.length)}
     <p class="mute">${conf.length >= T.maxTeams ? t("The tournament is full.") : t("Spots left: {n}", { n: T.maxTeams - conf.length }) + "."}${pending ? " " + t("Teams waiting for the payment check: {n}.", { n: pending }) : ""}</p>
-    <p class="small mute">${when()} · ${t("Entry {fee} per team", { fee: money(T.entryFee) })}</p>
-    <div class="row"><a class="btn" href="#team">${t("Register your team")}</a></div>
+    ${facts()}
+    <p class="small mute">${t("Entry {fee} per team", { fee: money(T.entryFee) })} · ${t(D.tx.teamSize)}</p>
+    <div class="row"><a class="btn" href="${L("team")}">${t("Register your team")}</a></div>
   </div></section>
   <section class="section"><div class="wrap">
     ${results ? `<h2>${t("Final standings")}</h2><div class="podium mb">
@@ -226,7 +318,7 @@ async function tournament(put) {
       <div class="prize p3"><span>${t("3rd place")}</span><b>${esc(results.third?.name || "")}</b></div></div>` : ""}
     <h2>${t("Confirmed teams")}</h2>
     ${conf.length ? `<p class="mute small">${t("Sorted by team rating. Tap a team to see its lineup.")}</p><div class="teams">${sorted.map(teamTile).join("")}</div>` : `<div class="panel"><p>${t("No team is confirmed yet. Be the first.")}</p></div>`}
-    ${ms.length ? `<h2 class="mt">${t("Results")}</h2><div class="panel">${ms.map((m) => `<div class="result"><span>${esc(m.a?.name)}</span><b dir="ltr">${+m.a?.score || 0} – ${+m.b?.score || 0}</b><span class="end">${esc(m.b?.name)}</span></div>${m.stage ? `<div class="small mute stage">${esc(m.stage)}</div>` : ""}`).join("")}</div>` : ""}
+    ${ms.length ? `<h2 class="mt">${t("Results")}</h2><div class="panel">${ms.map((m) => `<div class="result"><span>${esc(m.a?.name)}</span><b dir="ltr">${+m.a?.score || 0} – ${+m.b?.score || 0}</b><span class="end">${esc(m.b?.name)}</span></div>${m.stage || m.detail ? `<div class="small mute stage">${[m.stage && esc(m.stage), m.detail && `<span dir="ltr">${esc(m.detail)}</span>`].filter(Boolean).join(" · ")}</div>` : ""}`).join("")}</div>` : ""}
   </div></section>`);
 }
 
@@ -234,31 +326,32 @@ async function tournament(put) {
 async function teamPage(put, id) {
   const { teams, pm } = await loadAll();
   const raw = teams.find((x) => x.id === id);
-  if (!raw) return put(`<div class="wrap section"><h2>${t("Team not found")}</h2><p><a href="#tournament">${t("Back to the tournament")}</a></p></div>`);
+  if (!raw) return put(`<div class="wrap section"><h2>${t("Team not found")}</h2><p><a href="${L("tournament")}">${t("Back to the tournament")}</a></p></div>`);
   const tm = teamInfo(raw, pm);
   const rowOf = (p) => (p.position === "GK" ? 2 : ["ST", "LW", "RW"].includes(p.position) ? 0 : 1);
-  const rows = [[], [], []]; tm.list.forEach((p) => rows[rowOf(p)].push(p));
-  const card = (p) => cardHTML(p, { link: p.linked ? "#player-" + p.uid : "" });
+  const rows = [[], [], []]; tm.list.forEach((p) => rows[sport === "padel" ? 0 : rowOf(p)].push(p));
+  if (sport === "padel") rows[0].sort((a, b) => ["LS", "AL", "RS"].indexOf(a.position) - ["LS", "AL", "RS"].indexOf(b.position));
+  const card = (p) => cardHTML(p, { link: p.linked ? L("player-") + p.uid : "" });
   put(`<section class="section"><div class="wrap">
     <div class="team-head" style="--tc:${color(tm.color)}">
       <div class="crest">${initials(tm.name)}</div>
       <div class="team-title"><h1 class="m0">${esc(tm.name)}</h1><div class="row small"><span class="mute">${t("Captain")}: ${esc(tm.captainName || "")}</span>${statusBadge(tm.status)}</div></div>
       <div class="big-rate"><b>${tm.rating || "–"}</b><span class="small mute">${t("Team rating")}</span></div>
     </div>
-    <div class="pitch">${rows.filter((r) => r.length).map((r) => `<div class="prow">${r.map(card).join("")}</div>`).join("")}</div>
+    <div class="pitch ${sport === "padel" ? "court" : ""}">${rows.filter((r) => r.length).map((r) => `<div class="prow">${r.map(card).join("")}</div>`).join("")}</div>
     <h2 class="mt">${t("Lineup")}</h2>
-    <div class="scroll"><table class="stack"><thead><tr><th>${t("Player")}</th><th>${t("Position")}</th><th>${t("No.")}</th><th>${t("Rating")}</th><th>${t("Goals")}</th><th>${t("Level")}</th></tr></thead><tbody>
-    ${tm.list.map((p) => `<tr><td>${p.linked ? `<a href="#player-${esc(p.uid)}">${esc(p.fullName || p.name)}</a>` : esc(p.name)}</td><td>${posName(p.position)}</td><td>${esc(p.number || "")}</td><td>${p.ovr}</td><td>${p.linked ? p.stats.goals || 0 : "–"}</td><td>${p.linked ? p.prog.level : "–"}</td></tr>`).join("")}
+    <div class="scroll"><table class="stack"><thead><tr><th>${t("Player")}</th><th>${t("Position")}</th>${D.hasNumber ? `<th>${t("No.")}</th>` : ""}<th>${t("Rating")}</th><th>${t(D.tx.scoreName)}</th><th>${t("Level")}</th></tr></thead><tbody>
+    ${tm.list.map((p) => `<tr><td>${p.linked ? `<a href="${L("player-")}${esc(p.uid)}">${esc(p.fullName || p.name)}</a>` : esc(p.name)}</td><td>${posName(p.position)}</td>${D.hasNumber ? `<td>${esc(p.number || "")}</td>` : ""}<td>${p.ovr}</td><td>${p.linked ? p.stats[D.score] || 0 : "–"}</td><td>${p.linked ? p.prog.level : "–"}</td></tr>`).join("")}
     </tbody></table></div>
-    <p class="small mute">${t("Players linked to an account show their level. Their cards grow with every tournament, win and goal.")}</p>
-    <p><a href="#tournament">${t("Back to all teams")}</a></p>
+    <p class="small mute">${t(D.tx.grow)}</p>
+    <p><a href="${L("tournament")}">${t("Back to all teams")}</a></p>
   </div></section>`);
 }
 
 // ---------- player page ----------
 async function playerPage(put, id) {
   const [p, teams] = await Promise.all([S.getProfile(id), S.listTeams()]);
-  if (!p) return put(`<div class="wrap section"><h2>${t("Player not found")}</h2><p><a href="#players">${t("See all players")}</a></p></div>`);
+  if (!p) return put(`<div class="wrap section"><h2>${t("Player not found")}</h2><p><a href="${L("players")}">${t("See all players")}</a></p></div>`);
   const c = cardData(p); const st = p.stats || {};
   const team = teams.find((x) => (x.players || []).some((s) => s.uid === id));
   const pr = c.prog;
@@ -267,10 +360,10 @@ async function playerPage(put, id) {
     <div class="card-col">${cardHTML(p)}</div>
     <div>
       <h1>${esc(p.fullName || p.cardName)}</h1>
-      <p class="mute">${posName(p.position)} · ${nat} · ${t("Strong foot")}: ${t(p.foot || "Right")}${team ? ` · <a href="#team-${esc(team.id)}">${esc(team.name)}</a>` : ""}</p>
+      <p class="mute">${posName(p.position)} · ${nat} · ${t(D.limb)}: ${t(p.foot || "Right")}${team ? ` · <a href="${L("team-")}${esc(team.id)}">${esc(team.name)}</a>` : ""}</p>
       ${statRow(st)}
       <p><strong>${t("Level {n}", { n: pr.level })}</strong> · <span dir="ltr">${pr.xp} XP</span> · ${t("{xp} XP to level {n}", { xp: pr.next - pr.xp, n: pr.level + 1 })}</p>
-      <p class="small mute">${t("Each level adds +1 to every skill.")} <a href="#rules">${t("How levels work")}</a></p>
+      <p class="small mute">${t("Each level adds +1 to every skill.")} <a href="${L("rules")}">${t("How levels work")}</a></p>
     </div>
   </div></section>`);
 }
@@ -278,7 +371,7 @@ function statRow(st) {
   return `<div class="statrow">
     <div><b>${st.tournaments || 0}</b><span>${t("Tournaments")}</span></div>
     <div><b>${st.wins || 0}</b><span>${t("Matches won")}</span></div>
-    <div><b>${st.goals || 0}</b><span>${t("Goals")}</span></div>
+    <div><b>${st[D.score] || 0}</b><span>${t(D.tx.scoreName)}</span></div>
     <div><b>${st.titles || 0}</b><span>${t("Titles")}</span></div>
   </div>`;
 }
@@ -286,12 +379,12 @@ function statRow(st) {
 // ---------- players ----------
 async function players(put) {
   const profiles = (await S.listProfiles()).map(cardData).sort((a, b) => b.ovr - a.ovr);
-  const scorers = [...profiles].filter((p) => (p.stats?.goals || 0) > 0).sort((a, b) => b.stats.goals - a.stats.goals).slice(0, 10);
+  const scorers = [...profiles].filter((p) => (p.stats?.[D.score] || 0) > 0).sort((a, b) => b.stats[D.score] - a.stats[D.score]).slice(0, 10);
   put(`<section class="section"><div class="wrap">
-    <h1>${t("Players")}</h1>
-    <p class="mute">${t("Every player with an account, best rating first.")}</p>
-    ${scorers.length ? `<h2>${t("Top scorers")}</h2><div class="scroll mb"><table><thead><tr><th>#</th><th>${t("Player")}</th><th>${t("Goals")}</th><th>${t("Level")}</th></tr></thead><tbody>${scorers.map((p, i) => `<tr><td>${i + 1}</td><td><a href="#player-${esc(p.uid)}">${esc(p.fullName || p.cardName)}</a></td><td>${p.stats.goals}</td><td>${p.prog.level}</td></tr>`).join("")}</tbody></table></div>` : ""}
-    <div class="cards-grid">${profiles.map((p) => cardHTML(p, { link: "#player-" + p.uid })).join("") || `<p>${t("No players yet.")}</p>`}</div>
+    <h1>${t(sport === "padel" ? "Padel players" : "Football players")}</h1>
+    <p class="mute">${t("Every player with a card, best rating first.")}</p>
+    ${scorers.length ? `<h2>${t(D.tx.topScore)}</h2><div class="scroll mb"><table><thead><tr><th>#</th><th>${t("Player")}</th><th>${t(D.tx.scoreName)}</th><th>${t("Level")}</th></tr></thead><tbody>${scorers.map((p, i) => `<tr><td>${i + 1}</td><td><a href="${L("player-")}${esc(p.uid)}">${esc(p.fullName || p.cardName)}</a></td><td>${p.stats[D.score]}</td><td>${p.prog.level}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="cards-grid">${profiles.map((p) => cardHTML(p, { link: L("player-") + p.uid })).join("") || `<p>${t("No players yet.")}</p>`}</div>
   </div></section>`);
 }
 
@@ -299,31 +392,34 @@ async function players(put) {
 function rules(put) {
   put(`<section class="section"><div class="wrap read">
     <h1>${t("How it works")}</h1>
-    <h2>${t("The tournament")}</h2>
-    <p>${t("{teams} teams of {players} players. Each team pays {fee} to join. First place wins {first}, second place wins {second}, and third place gets the {third} entry fee back.", { teams: T.maxTeams, players: T.playersPerTeam, fee: money(T.entryFee), first: money(T.prizes.first), second: money(T.prizes.second), third: money(T.prizes.third) })}</p>
-    <p>${t("A team appears on the tournament page once all {players} players are added and the organizer has checked the InstaPay payment. When {teams} teams are confirmed, the tournament is full. Once a team is confirmed, its lineup is locked; ask the organizer for changes.", { players: T.playersPerTeam, teams: T.maxTeams })}</p>
+    <h2>${t(T.name)}</h2>
+    ${facts()}
+    <p>${t(D.tx.rules, { teams: T.maxTeams, players: T.playersPerTeam, fee: money(T.entryFee), first: money(T.prizes.first), second: money(T.prizes.second), third: money(T.prizes.third) })}</p>
+    <p>${t(D.tx.listed, { players: T.playersPerTeam, teams: T.maxTeams })}</p>
+    <h2>${t("Age limit")}</h2>
+    <p>${t("Every player must be born from {from} to {to}. {from} is the age limit, and the youngest players are born in {to}. We ask for the birth year when you make your card, and only you and the organizer can see it.", AGE)}</p>
     <h2>${t("Your player card")}</h2>
     <p>${t("You choose your starting skills. Each skill is from {min} to {max}, and all six together can be up to {budget} points. Your rating comes from the skills that matter most for your position.", { min: MIN, max: MAX, budget: BUDGET })}</p>
     <div class="scroll"><table><thead><tr><th>${t("You get")}</th><th>XP</th></tr></thead><tbody>
-      <tr><td>${t("Each tournament you play")}</td><td dir="ltr">+${XP.tournaments}</td></tr>
-      <tr><td>${t("Each match you win")}</td><td dir="ltr">+${XP.wins}</td></tr>
-      <tr><td>${t("Each goal you score")}</td><td dir="ltr">+${XP.goals}</td></tr>
-      <tr><td>${t("Winning a tournament")}</td><td dir="ltr">+${XP.titles}</td></tr>
+      <tr><td>${t("Each tournament you play")}</td><td dir="ltr">+${D.xp.tournaments}</td></tr>
+      <tr><td>${t("Each match you win")}</td><td dir="ltr">+${D.xp.wins}</td></tr>
+      <tr><td>${t(D.tx.eachScore)}</td><td dir="ltr">+${D.xp[D.score]}</td></tr>
+      <tr><td>${t("Winning a tournament")}</td><td dir="ltr">+${D.xp.titles}</td></tr>
     </tbody></table></div>
     <p>${t("Every 150 XP is a new level, and each level adds +1 to all six skills (up to 99).")}</p>
     <h2>${t("Card colours")}</h2>
-    <div class="cards-grid tiers">${[[56, "Bronze"], [68, "Silver"], [78, "Gold"], [88, "Pharaoh"]].map(([v, n]) => cardHTML({ name: t(n), position: "CM", attrs: Object.fromEntries(KEYS.map((k) => [k, v])), stats: null }, { small: true })).join("")}</div>
+    <div class="cards-grid tiers">${[[56, "Bronze"], [68, "Silver"], [78, "Gold"], [88, "Pharaoh"]].map(([v, n]) => cardHTML({ name: t(n), position: D.mid, attrs: Object.fromEntries(D.keys.map((k) => [k, v])), stats: null }, { small: true })).join("")}</div>
     <p class="mute small">${t("Bronze is under 65, Silver is 65 to 74, Gold is 75 to 84, and Pharaoh is 85 or more.")}</p>
-    <h2>${t("Make your goals count")}</h2>
-    <p>${t("Your card has a player code. Give it to your team captain. When they add you with that code, your goals and wins in this tournament go onto your card.")}</p>
+    <h2>${t(D.tx.countTitle)}</h2>
+    <p>${t(D.tx.count)}</p>
   </div></section>`);
 }
 
 // ---------- sign up / log in ----------
 function signup(put) {
-  if (me) { location.hash = myProfile ? "#team" : "#me"; return; }
+  if (me) { location.hash = !myUser?.sport ? "#choose" : L(myProfile ? "team" : "me", myUser.sport); return; }
   put(`<section class="section"><div class="wrap narrow">
-    <div class="panel"><h1>${t("Sign up")}</h1><p class="mute">${t("Make your account, then build your player card.")}</p>
+    <div class="panel"><h1>${t("Sign up")}</h1><p class="mute">${t("Make your account, then choose football or padel and build your player card.")}</p><p class="age-note">${t("Players must be born from {from} to {to}.", AGE)}</p>
     <form id="f" novalidate>
       <label>${t("Email")}<input id="su-email" type="email" autocomplete="email" inputmode="email" dir="ltr" required></label>
       <label>${t("Password")}<input id="su-pass" type="password" autocomplete="new-password" minlength="6" dir="ltr" required></label>
@@ -340,12 +436,12 @@ function signup(put) {
     if (p1.length < 6) return (err.textContent = t("Please use a password with at least 6 characters."));
     if (p1 !== p2) return (err.textContent = t("The two passwords are not the same."));
     const b = e.submitter; if (b) b.disabled = true;
-    try { await S.signUp(em, p1); location.hash = "#me"; toast(t("Welcome! Now build your player card.")); }
+    try { await S.signUp(em, p1); location.hash = "#choose"; toast(t("Welcome! Now choose your tournament.")); }
     catch (x) { err.textContent = t(x.message); if (b) b.disabled = false; }
   });
 }
 function login(put) {
-  if (me) { location.hash = "#me"; return; }
+  if (me) { location.hash = !myUser?.sport ? "#choose" : L("home", myUser.sport); return; }
   put(`<section class="section"><div class="wrap narrow">
     <div class="panel"><h1>${t("Log in")}</h1>
     <form id="f" novalidate>
@@ -358,7 +454,10 @@ function login(put) {
   const err = document.getElementById("err");
   document.getElementById("f").addEventListener("submit", async (e) => {
     e.preventDefault();
-    try { await S.logIn(document.getElementById("li-email").value, document.getElementById("li-pass").value); location.hash = "#home"; }
+    try { const u = await S.logIn(document.getElementById("li-email").value, document.getElementById("li-pass").value);
+      // Wait until this person's details (and chosen sport) are loaded.
+      for (let i = 0; i < 50 && me?.uid !== u?.uid; i++) await new Promise((r) => setTimeout(r, 100));
+      await ready; location.hash = myUser?.sport ? L("home", myUser.sport) : "#choose"; }
     catch (x) { err.textContent = t(x.message); }
   });
   document.getElementById("forgot").addEventListener("click", async () => {
@@ -385,21 +484,21 @@ function readImage(file, { square = true, size = 320, quality = 0.82 } = {}) {
     img.src = url;
   });
 }
-const photoHelp = (long) => `<div class="photo-help"><div class="ex">${EXAMPLE_FACE}</div><p><b>${t("Example photo.")}</b> ${t(long ? "Face and shoulders, looking at the camera, in good light, with a plain wall behind you. It is cut to a square." : "Face and shoulders, looking at the camera, plain wall behind.")}</p></div>`;
+const photoHelp = (long) => `<div class="photo-help"><div class="ex">${exampleFace()}</div><p><b>${t("Example photo.")}</b> ${t(long ? "Face and shoulders, looking at the camera, in good light, with a plain wall behind you. It is cut to a square." : "Face and shoulders, looking at the camera, plain wall behind.")}</p></div>`;
 
 // sliders with a points budget
-const leftText = (attrs) => t("Points left: {n}", { n: BUDGET - KEYS.reduce((s, k) => s + (+attrs[k] || MIN), 0) });
+const leftText = (attrs) => t("Points left: {n}", { n: BUDGET - D.keys.reduce((s, k) => s + (+attrs[k] || MIN), 0) });
 function attrsHTML(prefix, attrs, pos) {
   return `<div class="budget" id="${prefix}-left">${leftText(attrs)}</div><p class="small mute m0">${t("All six skills share {n} points. Lower one skill to raise another.", { n: BUDGET })}</p>
-  <div class="attrs">${KEYS.map((k) => `<label><span>${longName(pos, k)}<b id="${prefix}-v-${k}">${attrs[k]}</b></span><input type="range" id="${prefix}-${k}" data-k="${k}" min="${MIN}" max="${MAX}" value="${attrs[k]}"></label>`).join("")}</div>`;
+  <div class="attrs">${D.keys.map((k) => `<label><span>${longName(pos, k)}<b id="${prefix}-v-${k}">${attrs[k]}</b></span><input type="range" id="${prefix}-${k}" data-k="${k}" min="${MIN}" max="${MAX}" value="${attrs[k]}"></label>`).join("")}</div>`;
 }
 function bindAttrs(prefix, attrs, onChange) {
-  for (const k of KEYS) {
+  for (const k of D.keys) {
     const el = document.getElementById(`${prefix}-${k}`);
     if (!el) continue;
     el.addEventListener("input", () => {
       let v = +el.value;
-      const others = KEYS.filter((x) => x !== k).reduce((s, x) => s + (+attrs[x] || MIN), 0);
+      const others = D.keys.filter((x) => x !== k).reduce((s, x) => s + (+attrs[x] || MIN), 0);
       if (others + v > BUDGET) { v = Math.max(MIN, BUDGET - others); el.value = v; }
       attrs[k] = v;
       document.getElementById(`${prefix}-v-${k}`).textContent = v;
@@ -408,18 +507,19 @@ function bindAttrs(prefix, attrs, onChange) {
     });
   }
 }
-const posOptions = (sel) => POSITIONS.map((x) => `<option value="${x}" ${x === sel ? "selected" : ""}>${posName(x)} (${x})</option>`).join("");
+const posOptions = (sel) => D.positions.map((x) => `<option value="${x}" ${x === sel ? "selected" : ""}>${posName(x)} (${x})</option>`).join("");
 
 // ---------- my card ----------
 async function myCard(put) {
   if (!me) return needLogin(put, "You need an account to make your player card.");
   myProfile = await S.getProfile(me.uid);
-  const p = myProfile || { fullName: "", cardName: "", position: "ST", number: 10, nationality: "Egypt", foot: "Right", attrs: defaultAttrs(), photo: "", code: "" };
+  const p = myProfile || { fullName: "", cardName: "", position: D.start, number: D.hasNumber ? 10 : "", nationality: "Egypt", foot: "Right", attrs: defaultAttrs(), photo: "", code: "" };
+  const year = myUser?.birthYear || "";
   const d = { ...p, attrs: { ...defaultAttrs(), ...p.attrs } };
-  const st = p.stats || { tournaments: 0, goals: 0, wins: 0, titles: 0 };
+  const st = p.stats || {};
   const natShown = !d.nationality || d.nationality === "Egypt" ? t("Egypt") : d.nationality;
   const ok = put(`<section class="section"><div class="wrap">
-    <h1>${t(myProfile ? "My player card" : "Make your player card")}</h1>
+    <h1>${t(sport === "padel" ? (myProfile ? "My padel card" : "Make your padel card") : (myProfile ? "My football card" : "Make your football card"))}</h1>
     <div class="me-grid">
       <div class="card-col"><div id="prev"></div>${p.code ? `<p class="small code-line">${t("Player code")}: <strong dir="ltr">${esc(p.code)}</strong><br><span class="mute">${t("Give this to your captain.")}</span></p>` : ""}</div>
       <div class="panel">
@@ -429,16 +529,18 @@ async function myCard(put) {
             <label>${t("Full name")}<input id="mc-full" maxlength="40" value="${esc(d.fullName)}" autocomplete="name" required></label>
             <label>${t("Name on card")}<input id="mc-card" maxlength="14" value="${esc(d.cardName)}" placeholder="${t("Short name")}"></label>
             <label>${t("Position")}<select id="mc-pos">${posOptions(d.position)}</select></label>
-            <label>${t("Shirt number")}<input id="mc-num" type="number" inputmode="numeric" min="1" max="99" value="${esc(d.number)}"></label>
+            ${yearInput("mc-year", year)}
+            ${D.hasNumber ? `<label>${t("Shirt number")}<input id="mc-num" type="number" inputmode="numeric" min="1" max="99" value="${esc(d.number)}"></label>` : ""}
             <label>${t("Country")}<input id="mc-nat" maxlength="20" value="${esc(natShown)}"></label>
-            <label>${t("Strong foot")}<select id="mc-foot">${["Right", "Left", "Both"].map((x) => `<option value="${x}" ${x === d.foot ? "selected" : ""}>${t(x)}</option>`).join("")}</select></label>
+            <label>${t(D.limb)}<select id="mc-foot">${["Right", "Left", "Both"].map((x) => `<option value="${x}" ${x === d.foot ? "selected" : ""}>${t(x)}</option>`).join("")}</select></label>
           </div>
+          <p class="small mute m0">${t("Players must be born from {from} to {to}.", AGE)} ${t("Only you and the organizer can see your birth year.")}</p>
           <label>${t("Face photo")}<input id="mc-photo" type="file" accept="image/*"></label>
           ${photoHelp(true)}
           <h3>${t("Your skills")}</h3>
           <div id="mc-attrs">${attrsHTML("mc", d.attrs, d.position)}</div>
           <p class="err" id="err"></p>
-          <div class="row"><button class="btn" type="submit">${t("Save my card")}</button>${myProfile ? `<a class="btn ghost" href="#player-${esc(me.uid)}">${t("View public card")}</a>` : ""}</div>
+          <div class="row"><button class="btn" type="submit">${t("Save my card")}</button>${myProfile ? `<a class="btn ghost" href="${L("player-")}${esc(me.uid)}">${t("View public card")}</a>` : ""}</div>
         </form>
       </div>
     </div></div></section>`);
@@ -447,12 +549,12 @@ async function myCard(put) {
   const natValue = () => { const v = $("mc-nat").value.trim(); return !v || v === "مصر" || /^egypt$/i.test(v) ? "Egypt" : v; };
   const draw = () => {
     d.fullName = $("mc-full").value; d.cardName = $("mc-card").value; d.position = $("mc-pos").value;
-    d.number = $("mc-num").value; d.nationality = natValue(); d.foot = $("mc-foot").value;
+    d.number = $("mc-num")?.value || ""; d.nationality = natValue(); d.foot = $("mc-foot").value;
     $("prev").innerHTML = cardHTML({ ...d, cardName: d.cardName || d.fullName.split(" ")[0], stats: st });
   };
   const rebind = () => bindAttrs("mc", d.attrs, draw);
   draw(); rebind();
-  ["mc-full", "mc-card", "mc-num", "mc-nat"].forEach((id) => $(id).addEventListener("input", draw));
+  ["mc-full", "mc-card", "mc-num", "mc-nat"].forEach((id) => $(id)?.addEventListener("input", draw));
   $("mc-foot").addEventListener("change", draw);
   $("mc-pos").addEventListener("change", () => { draw(); $("mc-attrs").innerHTML = attrsHTML("mc", d.attrs, d.position); rebind(); });
   $("mc-photo").addEventListener("change", async (e) => {
@@ -461,18 +563,21 @@ async function myCard(put) {
   $("f").addEventListener("submit", async (e) => {
     e.preventDefault(); draw();
     if (!d.fullName.trim()) return ($("err").textContent = t("Please type your full name."));
+    const by = $("mc-year").value, bad = yearError(by);
+    if (bad) { $("err").textContent = bad; $("mc-year").focus(); return; }
     const n = parseInt(d.number, 10);
     const data = {
       fullName: d.fullName.trim(), cardName: (d.cardName || d.fullName.split(" ")[0]).trim(), position: d.position,
       number: n >= 1 && n <= 99 ? n : "", nationality: d.nationality, foot: d.foot, attrs: d.attrs,
-      photo: d.photo || "", code: p.code || newCode()
+      photo: d.photo || "", code: p.code || newCode(), ageOk: true
     };
     try {
+      await S.saveUser(me.uid, { birthYear: +by }); myUser = { ...myUser, birthYear: +by };
       await S.saveProfile(me.uid, data);
       const first = !myProfile;
       myProfile = await S.getProfile(me.uid);
       toast(t(first ? "Your card is ready!" : "Card saved"));
-      if (first) location.hash = "#team"; else route();
+      if (first) location.hash = L("team"); else route();
     } catch (x) { $("err").textContent = t(x.message); }
   });
 }
@@ -486,22 +591,24 @@ async function myTeam(put) {
   if (existing && existing.status === "confirmed") {
     return put(`<section class="section"><div class="wrap read"><div class="panel">
       <h1>${esc(existing.name)}</h1><p>${statusBadge("confirmed")}</p>
-      <p>${t("Your team is confirmed. See you on the pitch! The lineup is locked now; ask the organizer if you need a change.")}</p>
-      <a class="btn" href="#team-${esc(me.uid)}">${t("See our team page")}</a></div></div></section>`);
+      <p>${t(D.tx.done)}</p>
+      <a class="btn" href="${L("team-")}${esc(me.uid)}">${t("See our team page")}</a></div></div></section>`);
   }
   const team = existing ? JSON.parse(JSON.stringify(existing)) : {
     name: "", color: "#e63946", status: "draft",
     players: Array.from({ length: T.playersPerTeam }, (_, i) => (i === 0 && myProfile)
       ? { uid: me.uid, code: myProfile.code, name: myProfile.fullName, position: myProfile.position, number: myProfile.number, attrs: myProfile.attrs, photo: "" }
-      : { name: "", position: ["GK", "CB", "CM", "LW", "ST"][i], number: "", attrs: defaultAttrs(), photo: "" })
+      : { name: "", position: D.lineup[i], number: "", attrs: defaultAttrs(), photo: "" })
   };
-  while (team.players.length < T.playersPerTeam) team.players.push({ name: "", position: "CM", number: "", attrs: defaultAttrs(), photo: "" });
+  while (team.players.length < T.playersPerTeam) team.players.push({ name: "", position: D.mid, number: "", attrs: defaultAttrs(), photo: "" });
+  // Birth years of players typed in by hand are kept privately with the phone number, not on the public team.
+  team.players.forEach((s, i) => { s.year = s.uid ? "" : priv?.years?.[i] || ""; });
   const full = conf >= T.maxTeams;
   const pending = existing?.status === "pending";
 
   const ok = put(`<section class="section"><div class="wrap">
-    <h1>${t("My team")}</h1>
-    ${existing ? `<p>${statusBadge(existing.status)}</p>` : `<p class="mute">${t("You are the captain. Add your {n} players, then pay the entry fee.", { n: T.playersPerTeam })}</p>`}
+    <h1>${t(sport === "padel" ? "My padel team" : "My football team")}</h1>
+    ${existing ? `<p>${statusBadge(existing.status)}</p>` : `<p class="mute">${t(D.tx.captain, { n: T.playersPerTeam })}</p>`}
     ${full ? `<div class="panel warn"><strong>${t("The tournament is full.")}</strong> ${t("All {n} places are taken. You can still save your team.", { n: T.maxTeams })}</div>` : ""}
     <form id="tf" novalidate>
       <div class="panel grid2">
@@ -509,7 +616,8 @@ async function myTeam(put) {
         <label>${t("Team colour")}<input id="t-color" type="color" value="${color(team.color)}"></label>
       </div>
       <h2 class="mt">${t("Lineup")}</h2>
-      <p class="mute small">${t("Tip: if a player has an account, type their player code and press Use code. Then their goals and wins go onto their own card.")}</p>
+      <p class="mute small">${t(D.tx.tip)}</p>
+      <p class="age-note">${t("Players must be born from {from} to {to}.", AGE)} ${t("Only you and the organizer can see the birth years.")}</p>
       <div id="slots" class="slots-list"></div>
       <p class="err" id="terr"></p>
       <div class="row"><button class="btn gold" type="submit">${t("Save team")}</button>
@@ -522,7 +630,7 @@ async function myTeam(put) {
       <p class="mute">${t("One payment per team, by InstaPay.")}</p>
       ${pending ? `<p><strong>${t("Thanks! We got your payment details.")}</strong> ${t("The organizer is checking them. Your team shows on the tournament page once confirmed.")}</p><p class="small mute">${t("InstaPay reference")}: <span dir="ltr">${esc(existing.paymentRef || "")}</span></p>` : ""}
       <ol class="pay-steps">
-        <li>${t("Save your team with all {n} players.", { n: T.playersPerTeam })}</li>
+        <li>${t(D.tx.saveAll, { n: T.playersPerTeam })}</li>
         <li>${INSTAPAY_LINK
           ? `<a class="btn" href="${esc(INSTAPAY_LINK)}" target="_blank" rel="noopener">${t("Pay {fee} with InstaPay", { fee: money(T.entryFee) })}</a>${INSTAPAY_ADDRESS ? `<div class="ipa small">${t("Or send it in the InstaPay app to")} <strong dir="ltr">${esc(INSTAPAY_ADDRESS)}</strong> <button type="button" class="btn ghost sm" id="copyIpa">${t("Copy")}</button></div>` : ""}`
           : `<span class="btn" aria-disabled="true" style="opacity:.5">${t("Pay with InstaPay")}</span> <span class="small mute">${t("The InstaPay link will be added soon.")}</span>`}</li>
@@ -557,7 +665,8 @@ async function myTeam(put) {
       return `<div class="slot" data-i="${i}">${card}<div class="slot-body">
         <h3>${pLabel(i)}</h3>
         <p>${t("Linked to the account of {name}. Their card levels up with this team.", { name: `<strong>${esc(pm[s.uid].fullName)}</strong>` })}</p>
-        <label>${t("Shirt number for this team")}<input id="s${i}-num" type="number" inputmode="numeric" min="1" max="99" value="${esc(s.number || "")}"></label>
+        ${pm[s.uid].ageOk ? "" : `<p class="err">${t("{name} needs to add a birth year to their card first.", { name: esc(pm[s.uid].fullName) })}</p>`}
+        ${D.hasNumber ? `<label>${t("Shirt number for this team")}<input id="s${i}-num" type="number" inputmode="numeric" min="1" max="99" value="${esc(s.number || "")}"></label>` : ""}
         <div><button type="button" class="btn ghost sm" data-unlink="${i}">${t("Unlink and type details")}</button></div></div></div>`;
     }
     return `<div class="slot" data-i="${i}"><div id="s${i}-card">${card}</div><div class="slot-body">
@@ -566,7 +675,8 @@ async function myTeam(put) {
       <div class="grid2">
         <label>${t("Name")}<input id="s${i}-name" maxlength="30" value="${esc(s.name)}"></label>
         <label>${t("Position")}<select id="s${i}-pos">${posOptions(s.position)}</select></label>
-        <label>${t("Shirt number")}<input id="s${i}-num" type="number" inputmode="numeric" min="1" max="99" value="${esc(s.number || "")}"></label>
+        ${yearInput(`s${i}-year`, s.year)}
+        ${D.hasNumber ? `<label>${t("Shirt number")}<input id="s${i}-num" type="number" inputmode="numeric" min="1" max="99" value="${esc(s.number || "")}"></label>` : ""}
         <label>${t("Face photo")}<input id="s${i}-photo" type="file" accept="image/*"></label>
       </div>
       ${photoHelp(false)}
@@ -582,6 +692,7 @@ async function myTeam(put) {
     const num = $(`s${i}-num`); if (num) num.addEventListener("input", () => { s.number = num.value; drawCard(i); });
     if (s.uid && pm[s.uid]) return;
     $(`s${i}-name`).addEventListener("input", (e) => { s.name = e.target.value; drawCard(i); });
+    $(`s${i}-year`).addEventListener("input", (e) => { s.year = e.target.value; });
     $(`s${i}-pos`).addEventListener("change", (e) => { s.position = e.target.value; drawCard(i); $(`s${i}-attrs`).innerHTML = attrsHTML("s" + i, s.attrs, s.position); bindAttrs("s" + i, s.attrs, () => drawCard(i)); });
     $(`s${i}-photo`).addEventListener("change", async (e) => { try { s.photo = await readImage(e.target.files[0]); drawCard(i); } catch (x) { $("terr").textContent = t(x.message); } });
     bindAttrs("s" + i, s.attrs, () => drawCard(i));
@@ -590,6 +701,7 @@ async function myTeam(put) {
     const old = box.querySelector(`[data-i="${i}"]`);
     const tmp = document.createElement("div"); tmp.innerHTML = slotHTML(team.players[i], i);
     if (old) old.replaceWith(tmp.firstElementChild); else box.appendChild(tmp.firstElementChild);
+    fileInputs(box);
     bindSlot(i);
   };
   team.players.forEach((_, i) => drawSlot(i));
@@ -598,7 +710,7 @@ async function myTeam(put) {
     const u = e.target.closest("[data-unlink]");
     if (u) {
       const i = +u.dataset.unlink; const p = pm[team.players[i].uid] || {};
-      team.players[i] = { name: p.fullName || "", position: p.position || "CM", number: team.players[i].number || p.number || "", attrs: { ...defaultAttrs(), ...p.attrs }, photo: p.photo || "" };
+      team.players[i] = { name: p.fullName || "", position: p.position || D.mid, number: team.players[i].number || p.number || "", attrs: { ...defaultAttrs(), ...p.attrs }, photo: p.photo || "" };
       return drawSlot(i);
     }
     const c = e.target.closest("[data-code]");
@@ -610,6 +722,7 @@ async function myTeam(put) {
       if (team.players.some((s, j) => j !== i && s.uid === p.uid)) return ($("terr").textContent = t("{name} is already in your lineup.", { name: p.fullName }));
       const other = teams.find((x) => x.id !== me.uid && (x.players || []).some((s) => s.uid === p.uid));
       if (other) return ($("terr").textContent = t("{name} is already in another team ({team}).", { name: p.fullName, team: other.name }));
+      if (!p.ageOk) return ($("terr").textContent = t("{name} needs to add a birth year to their card first.", { name: p.fullName }));
       pm[p.uid] = p; $("terr").textContent = "";
       team.players[i] = { uid: p.uid, code: p.code, name: p.fullName, position: p.position, number: team.players[i].number || p.number || "", attrs: p.attrs, photo: "" };
       drawSlot(i); toast(t("{name} added", { name: p.fullName }));
@@ -624,14 +737,24 @@ async function myTeam(put) {
     });
   };
   const complete = (list) => list.every((s) => s.uid || s.name);
+  // Checks every birth year. "all" also asks for the ones that are still empty.
+  const checkAges = (all) => {
+    team.players.forEach((s, i) => {
+      const linked = s.uid && pm[s.uid];
+      const bad = linked ? (all && !linked.ageOk ? t("{name} needs to add a birth year to their card first.", { name: linked.fullName }) : "") : (s.year || all ? yearError(s.year || "") : "");
+      if (bad) throw new Error(t("Player {n}", { n: i + 1 }) + ": " + bad);
+    });
+  };
   const saveTeam = async (extra = {}) => {
     const list = collect();
     if (!team.name) throw new Error("Please give your team a name.");
+    checkAges(extra.status === "pending" || pending);
     await S.saveTeam(me.uid, {
       name: team.name, color: color(team.color), players: list,
       captainName: myProfile?.fullName || list[0]?.name || "",
       status: pending ? "pending" : "draft", ...extra
     });
+    await S.savePrivate(me.uid, { years: team.players.map((s) => (s.uid || !s.year ? "" : +s.year)) });
     return list;
   };
 
@@ -647,7 +770,7 @@ async function myTeam(put) {
     e.preventDefault(); const perr = $("perr"); perr.textContent = "";
     const ref = $("p-ref").value.trim(), phone = $("p-phone").value.trim();
     const list = collect();
-    if (!complete(list)) return (perr.textContent = t("Please add all {n} players first.", { n: T.playersPerTeam }));
+    if (!complete(list)) return (perr.textContent = t(D.tx.addAll, { n: T.playersPerTeam }));
     if (!ref) return (perr.textContent = t("Please type the reference number from your InstaPay receipt."));
     if (!/^[+0-9 ]{8,20}$/.test(phone)) return (perr.textContent = t("Please type a phone number the organizer can call."));
     try {
@@ -679,21 +802,24 @@ async function admin(put) {
   }
   const [{ teams, pm }, , results] = await Promise.all([loadAll(), S.listMatches(), S.getResults()]);
   const privs = Object.fromEntries(await Promise.all(teams.map(async (x) => [x.id, await S.getPrivate(x.id)])));
+  const linkedIds = [...new Set(teams.flatMap((x) => (x.players || []).map((s) => s.uid).filter(Boolean)))];
+  const born = Object.fromEntries(await Promise.all(linkedIds.map(async (id) => [id, (await S.getUser(id))?.birthYear])));
+  const yearOf = (x, s, i) => (s.uid ? born[s.uid] : privs[x.id]?.years?.[i]) || "";
   const order = { pending: 0, draft: 1, confirmed: 2 };
   const list = teams.map((x) => teamInfo(x, pm)).sort((a, b) => order[a.status] - order[b.status] || (a.paidAt || 0) - (b.paidAt || 0));
   const conf = list.filter((x) => x.status === "confirmed");
   const opts = () => `<option value="">${t("Choose a team")}</option>` + conf.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
   const ok = put(`<section class="section"><div class="wrap">
-    <h1>${t("Admin")}</h1>
+    <h1>${t(sport === "padel" ? "Padel admin" : "Football admin")}</h1>
     <p class="mute">${t("Confirmed teams: {n} of {max}. Waiting for a payment check: {p}.", { n: conf.length, max: T.maxTeams, p: list.filter((x) => x.status === "pending").length })}</p>
     ${S.mode === "preview" ? `<p class="small mute">${t("In preview mode everyone can open this page. On the live site only the admin emails in config.js can.")}</p>` : ""}
     <h2>${t("Teams and payments")}</h2>
     <div class="scroll"><table class="stack" id="adminTable"><thead><tr><th>${t("Team")}</th><th>${t("Status")}</th><th>${t("InstaPay reference")}</th><th>${t("Phone")}</th><th>${t("Players")}</th><th>${t("Actions")}</th></tr></thead><tbody>
     ${list.map((x) => {
       const pv = privs[x.id] || {}; const shot = safeImg(pv.receipt);
-      return `<tr><td><a href="#team-${esc(x.id)}">${esc(x.name)}</a><div class="small mute">${esc(x.captainName || "")}</div></td>
+      return `<tr><td><a href="${L("team-")}${esc(x.id)}">${esc(x.name)}</a><div class="small mute">${esc(x.captainName || "")}</div></td>
       <td>${statusBadge(x.status)}</td><td><span dir="ltr">${esc(x.paymentRef || "–")}</span>${shot ? `<details><summary class="small">${t("Receipt")}</summary><img src="${shot}" alt="${t("Receipt")}" class="receipt"></details>` : ""}</td>
-      <td><span dir="ltr">${esc(pv.phone || "–")}</span></td><td><span dir="ltr">${(x.players || []).filter((s) => s.uid || s.name).length}/${T.playersPerTeam}</span></td>
+      <td><span dir="ltr">${esc(pv.phone || "–")}</span></td><td><span dir="ltr">${(x.players || []).filter((s) => s.uid || s.name).length}/${T.playersPerTeam}</span><details><summary class="small">${t("Birth years")}</summary><ul class="years">${(x.players || []).map((s, i) => { const y = yearOf(x, s, i); return `<li class="${y && !yearError(y) ? "" : "bad"}">${esc(s.name || t("Player {n}", { n: i + 1 }))}: <b>${esc(y || t("missing"))}</b></li>`; }).join("")}</ul></details></td>
       <td><div class="row">${x.status !== "confirmed" ? `<button class="btn sm" data-act="confirm" data-id="${esc(x.id)}" ${conf.length >= T.maxTeams ? "disabled" : ""}>${t("Confirm")}</button>` : `<button class="btn ghost sm" data-act="unconfirm" data-id="${esc(x.id)}">${t("Unlock")}</button>`}
       <button class="btn ghost sm" data-act="del" data-id="${esc(x.id)}">${t("Delete")}</button></div></td></tr>`;
     }).join("") || `<tr><td colspan="6">${t("No teams yet.")}</td></tr>`}
@@ -708,7 +834,7 @@ async function admin(put) {
         <label>${t("Team B")}<select id="m-b">${opts()}</select></label>
       </div>
       <div id="m-goals" class="grid2"></div>
-      <p class="small mute">${t("Type each player's goals. The score is the total. The winning team's linked players get a win on their card.")}</p>
+      <p class="small mute">${t(D.tx.match)}</p>
       <p class="err" id="merr"></p>
       <button class="btn" type="submit">${t("Save match")}</button>
     </form></div>
@@ -746,6 +872,12 @@ async function admin(put) {
 
   const goalsBox = $("m-goals");
   const drawGoals = () => {
+    if (D.score === "sets") {
+      const A = byId[$("m-a").value], B = byId[$("m-b").value];
+      goalsBox.className = "";
+      goalsBox.innerHTML = !A || !B ? "" : `<div class="sets"><span></span>${[1, 2, 3].map((n) => `<span class="small">${t("Set {n}", { n })}</span>`).join("")}${[["a", A], ["b", B]].map(([k, x]) => `<b>${esc(x.name)}</b>${[1, 2, 3].map((n) => `<input type="number" inputmode="numeric" min="0" max="7" id="set-${k}-${n}" aria-label="${esc(x.name)}, ${t("Set {n}", { n })}">`).join("")}`).join("")}</div>`;
+      return;
+    }
     goalsBox.innerHTML = ["a", "b"].map((side) => {
       const x = byId[$("m-" + side).value]; if (!x) return "";
       return `<div><h3>${esc(x.name)}</h3>${x.players.map((s, j) => `<label class="small">${esc(s.name || t("Player {n}", { n: j + 1 }))}<input type="number" inputmode="numeric" min="0" max="30" value="0" id="g-${side}-${j}"></label>`).join("")}</div>`;
@@ -756,6 +888,20 @@ async function admin(put) {
     e.preventDefault(); const err = $("merr"); err.textContent = "";
     const A = byId[$("m-a").value], B = byId[$("m-b").value];
     if (!A || !B || A.id === B.id) return (err.textContent = t("Choose two different teams."));
+    if (D.score === "sets") {
+      const sets = [1, 2, 3].map((n) => [$(`set-a-${n}`).value, $(`set-b-${n}`).value]).filter(([a, b]) => a !== "" || b !== "");
+      if (!sets.length || sets.some(([a, b]) => a === "" || b === "" || +a === +b || +a < 0 || +b < 0)) return (err.textContent = t("Type the games for both teams in each set. A set can't be a draw."));
+      const wa = sets.filter(([a, b]) => +a > +b).length, wb = sets.length - wa;
+      if (wa === wb) return (err.textContent = t("One team must win more sets than the other."));
+      try {
+        await S.addMatch({ stage: $("m-stage").value.trim(), a: { id: A.id, name: A.name, score: wa }, b: { id: B.id, name: B.name, score: wb }, detail: sets.map(([a, b]) => `${+a}–${+b}`).join(", ") });
+        for (const [x, won, win] of [[A, wa, wa > wb], [B, wb, wb > wa]]) for (const s of x.players) {
+          if (s.uid && (won || win)) await S.addStats(s.uid, { ...(won ? { sets: won } : {}), ...(win ? { wins: 1 } : {}) });
+        }
+        toast(t("Saved: {a} {sa} – {sb} {b}", { a: A.name, sa: wa, sb: wb, b: B.name })); route(false);
+      } catch (x) { err.textContent = t(x.message); }
+      return;
+    }
     const side = (x, k) => x.players.map((s, j) => ({ name: s.name, uid: s.uid || "", goals: Math.max(0, parseInt($(`g-${k}-${j}`)?.value || "0", 10) || 0) }));
     const ga = side(A, "a"), gb = side(B, "b");
     const sa = ga.reduce((s, x) => s + x.goals, 0), sb = gb.reduce((s, x) => s + x.goals, 0);

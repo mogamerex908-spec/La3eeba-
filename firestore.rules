@@ -2,6 +2,7 @@ rules_version = '2';
 // La3eeba Tournaments database rules.
 // Put your admin email(s) in the list below (same as ADMIN_EMAILS in js/config.js).
 // Admins must click the "verify your email" link that Firebase sends after sign-up.
+// Age limit: change the two years in rightAge() together with AGE in js/config.js.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -11,34 +12,56 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function rightAge(uid) {
+      let year = get(/databases/$(database)/documents/users/$(uid)).data.birthYear;
+      return year >= 2007 && year <= 2012;
+    }
 
-    // Player cards. Anyone can look. Players edit their own card but not their stats.
+    // Birth year and chosen sport: only the person and admins can see them.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid);
+    }
+
+    // Player cards (football and padel). Anyone can look.
+    // Players edit their own card but not their stats, and must be the right age.
+    function newCard(uid, stats) { return isOwner(uid) && rightAge(uid) && request.resource.data.stats == stats; }
+    function editCard(uid) { return isOwner(uid) && rightAge(uid) && request.resource.data.stats == resource.data.stats; }
     match /profiles/{uid} {
       allow read: if true;
-      allow create: if isOwner(uid)
-        && request.resource.data.stats == {'tournaments': 0, 'goals': 0, 'wins': 0, 'titles': 0};
-      allow update: if (isOwner(uid) && request.resource.data.stats == resource.data.stats) || isAdmin();
+      allow create: if newCard(uid, {'tournaments': 0, 'goals': 0, 'wins': 0, 'titles': 0});
+      allow update: if isAdmin() || editCard(uid);
+      allow delete: if isAdmin();
+    }
+    match /padel_profiles/{uid} {
+      allow read: if true;
+      allow create: if newCard(uid, {'tournaments': 0, 'sets': 0, 'wins': 0, 'titles': 0});
+      allow update: if isAdmin() || editCard(uid);
       allow delete: if isAdmin();
     }
 
-    // Teams. One team per captain (the document id is the captain's id).
+    // Teams (football and padel). One team per captain in each sport (the document id is the captain's id).
     // Captains can never confirm their own team; only admins can.
+    function newTeam(uid) { return isOwner(uid) && request.resource.data.status in ['draft', 'pending']; }
+    function openTeam(uid) { return isOwner(uid) && resource.data.status != 'confirmed'; }
     match /teams/{uid} {
       allow read: if true;
-      allow create: if isOwner(uid) && request.resource.data.status in ['draft', 'pending'];
-      allow update: if (isOwner(uid)
-          && resource.data.status != 'confirmed'
-          && request.resource.data.status in ['draft', 'pending'])
-        || isAdmin();
-      allow delete: if (isOwner(uid) && resource.data.status != 'confirmed') || isAdmin();
-
-      // Phone number and receipt: only the captain and admins.
-      match /private/{doc} {
-        allow read, write: if isOwner(uid) || isAdmin();
-      }
+      allow create: if newTeam(uid);
+      allow update: if isAdmin() || (openTeam(uid) && newTeam(uid));
+      allow delete: if isAdmin() || openTeam(uid);
+      // Phone number, receipt and birth years: only the captain and admins.
+      match /private/{doc} { allow read, write: if isOwner(uid) || isAdmin(); }
+    }
+    match /padel_teams/{uid} {
+      allow read: if true;
+      allow create: if newTeam(uid);
+      allow update: if isAdmin() || (openTeam(uid) && newTeam(uid));
+      allow delete: if isAdmin() || openTeam(uid);
+      match /private/{doc} { allow read, write: if isOwner(uid) || isAdmin(); }
     }
 
     match /matches/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /padel_matches/{id} { allow read: if true; allow write: if isAdmin(); }
     match /meta/{id} { allow read: if true; allow write: if isAdmin(); }
   }
 }

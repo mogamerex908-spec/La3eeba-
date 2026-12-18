@@ -6,9 +6,21 @@ Made by M&O Developments.
 
 - `index.html`, `css/`, `js/` – the website
 - `logo.svg`, `logo.png` – the crest logo; `logo-wide.svg`, `logo-wide.png` – crest with the name beside it
-- `js/config.js` – **the only file you need to edit** (Firebase keys, admin email, InstaPay link, tournament details)
+- `logo-padel.svg`, `logo-wide-padel.svg` – the same logos with a padel ball
+- `js/config.js` – **the only file you need to edit** (Firebase keys, admin email, InstaPay link, age limit, football and padel details)
+- `js/sport.js` – positions, skills and words for each sport
 - `firestore.rules` – database security rules
 - `firebase.json` – settings for Firebase Hosting
+
+## Two tournaments, one age limit
+
+After signing up, each player chooses football (5 per team, 3,000 EGP) or padel (2 per team, 1,000 EGP).
+They can switch at the top of the page and join both. Each sport has its own card, team, results and Admin page.
+Padel links start with `#padel-`.
+
+Players must be born from 2007 to 2012. To change this, edit `AGE` in `js/config.js` **and** the two
+years in `rightAge()` in `firestore.rules`, then publish the rules again. Birth years are private:
+only the player (or the captain who typed them) and the admin can see them.
 
 ## Preview mode
 
@@ -54,7 +66,7 @@ toward the 32.
 
 ## How cards level up
 
-XP: +100 per tournament, +40 per match won, +25 per goal, +200 for winning a tournament.
+XP: +100 per tournament, +40 per match won, +25 per goal (or per set won in padel), +200 for winning a tournament.
 Every 150 XP is a new level, and each level adds +1 to all six skills (max 99).
-In Admin, **Record a match** adds goals and wins, and **Final standings** adds the tournament
+In Admin, **Record a match** adds goals (or sets) and wins, and **Final standings** adds the tournament
 and the title. Only players linked by their player code get the XP.

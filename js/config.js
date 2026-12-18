@@ -25,14 +25,30 @@ export const ADMIN_EMAILS = [
 export const INSTAPAY_LINK = "https://ipn.eg/S/matelda10/instapay/3QfAgj";
 export const INSTAPAY_ADDRESS = "matelda10@instapay";
 
-// 4) The tournament.
-export const TOURNAMENT = {
-  id: "season-1",
-  name: "La3eeba Cup – Season 1",
-  maxTeams: 32,
-  playersPerTeam: 5,
-  entryFee: 3000,          // EGP per team
-  prizes: { first: 30000, second: 15000, third: 3000 }, // third gets the entry fee back
-  dateText: "Date to be announced",
-  venueText: "Venue to be announced"
+// 4) Age limit, by birth year (both tournaments).
+//    Oldest players are born in "from", youngest in "to".
+export const AGE = { from: 2007, to: 2012 };
+
+// 5) The two tournaments.
+export const TOURNAMENTS = {
+  football: {
+    id: "season-1",
+    name: "La3eeba Cup – Season 1",
+    maxTeams: 32,
+    playersPerTeam: 5,
+    entryFee: 3000,          // EGP per team
+    prizes: { first: 30000, second: 15000, third: 3000 }, // 10x, 5x and 1x the entry fee
+    dateText: "Date to be announced",
+    venueText: "Sheikh Zayed City"
+  },
+  padel: {
+    id: "padel-season-1",
+    name: "La3eeba Padel Cup – Season 1",
+    maxTeams: 32,
+    playersPerTeam: 2,
+    entryFee: 1000,          // EGP per team
+    prizes: { first: 10000, second: 5000, third: 1000 }, // same ratio as football
+    dateText: "Date to be announced",
+    venueText: "Sheikh Zayed City"
+  }
 };

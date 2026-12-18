@@ -17,3 +17,17 @@ export const samplePlayers = FIRST.map((f, i) => {
     stats: { tournaments: t, goals: g, wins: w, titles: i === 4 ? 1 : 0 }
   };
 });
+
+// Made-up padel players for PREVIEW MODE.
+const PADEL = [["Laila Fahmy", "LS"], ["Hana Saber", "RS"], ["Taha Galal", "LS"], ["Omar Wahba", "RS"], ["Salma Refaat", "AL"],
+  ["Farida Amin", "RS"], ["Zein Hamdy", "LS"], ["Yahia Sabry", "AL"], ["Nadine Aziz", "LS"], ["Murad Shawky", "RS"]];
+const PSHAPE = { LS: [60, 68, 76, 46, 50, 60], RS: [60, 62, 44, 70, 72, 52], AL: [58, 64, 58, 60, 62, 58] };
+export const samplePadel = PADEL.map(([name, pos], i) => {
+  const a = PSHAPE[pos].map((v) => Math.max(40, Math.min(85, Math.round(v + (rnd() - .5) * 10))));
+  const n = Math.floor(rnd() * 4), w = Math.floor(rnd() * 3 * (n + 1));
+  return {
+    name, pos, foot: i % 5 ? "Right" : "Left", num: "",
+    attrs: { ser: a[0], vol: a[1], sma: a[2], lob: a[3], wal: a[4], spd: a[5] },
+    stats: { tournaments: n, sets: w * 2 + (n ? 1 : 0), wins: w, titles: i < 2 ? 1 : 0 }
+  };
+});

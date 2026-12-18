@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#052a1e">
 <title>La3eeba Tournaments</title>
-<meta name="claude:search" content="Website for a 32-team, five-a-side football tournament called La3eeba Tournaments. Players sign up and get a game-style player card with a rating, six skills and a face photo that levels up with tournaments, goals and wins. Captains build a five-player lineup, pay the entry fee by InstaPay, and confirmed teams appear on a public tournament page. Dark pitch-green look with gold, silver and bronze cards.">
-<meta name="description" content="La3eeba Tournaments: 32 teams, 5-a-side, 30,000 EGP to the champions. Make your player card and register your team.">
+<meta name="claude:search" content="Website for La3eeba Tournaments, two 32-team youth tournaments in Sheikh Zayed: five-a-side football and padel doubles, for players born 2007 to 2012. Players sign up, choose football or padel, and get a game-style player card with a rating, six skills and a face photo that levels up. Captains build a team, pay the entry fee by InstaPay, and confirmed teams appear on a public tournament page. Football pages are pitch green; padel pages are court blue with a ball-yellow accent.">
+<meta name="description" content="La3eeba Tournaments in Sheikh Zayed: football and padel for players born 2007 to 2012. Make your player card and register your team.">
 <link rel="icon" href="favicon.png">
-<script>try{if(localStorage.getItem("la3eeba-lang")==="ar"){document.documentElement.lang="ar";document.documentElement.dir="rtl"}}catch(e){}</script>
+<script>try{if(localStorage.getItem("la3eeba-lang")==="ar"){document.documentElement.lang="ar";document.documentElement.dir="rtl"}}catch(e){}try{document.documentElement.dataset.sport=/^#padel/.test(location.hash)||((!location.hash||/^#(signup|login|choose)$/.test(location.hash))&&localStorage.getItem("la3eeba-sport")==="padel")?"padel":"football"}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -17,9 +17,10 @@
 <body>
 <header class="top">
   <div class="top-in">
-    <a href="#home" class="brand" aria-label="La3eeba Tournaments home"><img src="logo.svg" alt=""><span>La3eeba<small>Tournaments</small></span></a>
+    <a href="#home" data-page="home" class="brand" aria-label="La3eeba Tournaments home"><img src="logo.svg" id="brandLogo" alt=""><span>La3eeba<small>Tournaments</small></span></a>
     <button class="lang-btn" id="langBtn" type="button" lang="ar" aria-label="التبديل إلى العربية">عربي</button>
     <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav" data-i18n="Menu">Menu</button>
+    <nav id="sports" class="sports"></nav>
     <nav id="nav" class="nav"></nav>
   </div>
 </header>
@@ -27,14 +28,13 @@
 <main id="app"><p class="loading" data-i18n="Loading…">Loading…</p></main>
 <footer class="foot">
   <div class="foot-in">
-    <img src="logo-wide.svg" alt="La3eeba Tournaments" class="foot-logo">
-    <nav class="foot-links"><a href="#tournament" data-i18n="Tournament">Tournament</a><a href="#players" data-i18n="Players">Players</a><a href="#rules" data-i18n="How it works">How it works</a></nav>
+    <img src="logo-wide.svg" id="footLogo" alt="La3eeba Tournaments" class="foot-logo">
+    <nav class="foot-links"><a href="#tournament" data-page="tournament" data-i18n="Tournament">Tournament</a><a href="#players" data-page="players" data-i18n="Players">Players</a><a href="#rules" data-page="rules" data-i18n="How it works">How it works</a></nav>
     <p class="credit"><span data-i18n="Website by">Website by</span> <strong dir="ltr">M&amp;O Developments</strong></p>
-    <p class="copy">© <span id="year"></span> <span data-i18n="La3eeba Tournaments">La3eeba Tournaments</span></p>
+    <p class="copy"><span data-i18n="Sheikh Zayed City">Sheikh Zayed City</span> · © <span id="year"></span> <span data-i18n="La3eeba Tournaments">La3eeba Tournaments</span></p>
   </div>
 </footer>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="js/app.js"></script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

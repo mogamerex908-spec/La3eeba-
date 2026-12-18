@@ -5,7 +5,9 @@ import { FIREBASE_CONFIG } from "./config.js";
 const V = "10.12.2";
 const base = `https://www.gstatic.com/firebasejs/${V}/`;
 
-let A, F, auth, db, user = null;
+let A, F, auth, db, user = null, cur = "football";
+// Football keeps the plain collection names; padel has its own: padel_profiles, padel_teams, padel_matches.
+const col = (name) => (cur === "padel" ? "padel_" + name : name);
 
 export const store = {
   mode: "live",
@@ -36,44 +38,49 @@ export const store = {
   async logOut() { await A.signOut(auth); },
   async resetPassword(email) { try { await A.sendPasswordResetEmail(auth, email.trim()); } catch (e) { throw nice(e); } },
 
-  async getProfile(id) { const s = await F.getDoc(F.doc(db, "profiles", id)); return s.exists() ? s.data() : null; },
+  use(sport) { cur = sport; },
+  // Private to the person and the organizer: birth year and chosen sport.
+  async getUser(id) { try { const s = await F.getDoc(F.doc(db, "users", id)); return s.exists() ? s.data() : null; } catch { return null; } },
+  async saveUser(id, data) { await F.setDoc(F.doc(db, "users", id), data, { merge: true }); },
+
+  async getProfile(id) { const s = await F.getDoc(F.doc(db, col("profiles"), id)); return s.exists() ? s.data() : null; },
   async saveProfile(id, data) {
-    const ref = F.doc(db, "profiles", id);
+    const ref = F.doc(db, col("profiles"), id);
     const s = await F.getDoc(ref);
     const clean = { ...data, uid: id };
     delete clean.stats; delete clean.createdAt;
     if (s.exists()) await F.updateDoc(ref, clean);
-    else await F.setDoc(ref, { ...clean, stats: { tournaments: 0, goals: 0, wins: 0, titles: 0 }, createdAt: Date.now() });
+    else await F.setDoc(ref, { ...clean, stats: { tournaments: 0, wins: 0, titles: 0, [cur === "padel" ? "sets" : "goals"]: 0 }, createdAt: Date.now() });
   },
-  async listProfiles() { const q = await F.getDocs(F.collection(db, "profiles")); return q.docs.map((d) => d.data()); },
+  async listProfiles() { const q = await F.getDocs(F.collection(db, col("profiles"))); return q.docs.map((d) => d.data()); },
   async findProfileByCode(code) {
-    const q = await F.getDocs(F.query(F.collection(db, "profiles"), F.where("code", "==", code.trim().toUpperCase()), F.limit(1)));
+    const q = await F.getDocs(F.query(F.collection(db, col("profiles")), F.where("code", "==", code.trim().toUpperCase()), F.limit(1)));
     return q.empty ? null : q.docs[0].data();
   },
 
-  async listTeams() { const q = await F.getDocs(F.collection(db, "teams")); return q.docs.map((d) => d.data()); },
-  async getTeam(id) { const s = await F.getDoc(F.doc(db, "teams", id)); return s.exists() ? s.data() : null; },
+  async listTeams() { const q = await F.getDocs(F.collection(db, col("teams"))); return q.docs.map((d) => d.data()); },
+  async getTeam(id) { const s = await F.getDoc(F.doc(db, col("teams"), id)); return s.exists() ? s.data() : null; },
   async saveTeam(id, data) {
-    const ref = F.doc(db, "teams", id); const s = await F.getDoc(ref);
+    const ref = F.doc(db, col("teams"), id); const s = await F.getDoc(ref);
     if (s.exists() && s.data().status === "confirmed") throw new Error("This team is confirmed and locked. Ask the organizer to make changes.");
     const clean = { ...data, id, captainUid: id }; delete clean.confirmedAt;
     if (!s.exists()) clean.createdAt = Date.now();
     await F.setDoc(ref, clean, { merge: true });
   },
-  async deleteTeam(id) { await F.deleteDoc(F.doc(db, "teams", id, "private", "contact")).catch(() => {}); await F.deleteDoc(F.doc(db, "teams", id)); },
-  async savePrivate(id, data) { await F.setDoc(F.doc(db, "teams", id, "private", "contact"), data, { merge: true }); },
-  async getPrivate(id) { try { const s = await F.getDoc(F.doc(db, "teams", id, "private", "contact")); return s.exists() ? s.data() : null; } catch { return null; } },
+  async deleteTeam(id) { await F.deleteDoc(F.doc(db, col("teams"), id, "private", "contact")).catch(() => {}); await F.deleteDoc(F.doc(db, col("teams"), id)); },
+  async savePrivate(id, data) { await F.setDoc(F.doc(db, col("teams"), id, "private", "contact"), data, { merge: true }); },
+  async getPrivate(id) { try { const s = await F.getDoc(F.doc(db, col("teams"), id, "private", "contact")); return s.exists() ? s.data() : null; } catch { return null; } },
 
   // ---- organizer (admin) actions; firestore.rules only allows these for admin emails ----
-  async setTeamStatus(id, status) { await F.updateDoc(F.doc(db, "teams", id), { status, confirmedAt: status === "confirmed" ? Date.now() : null }); },
+  async setTeamStatus(id, status) { await F.updateDoc(F.doc(db, col("teams"), id), { status, confirmedAt: status === "confirmed" ? Date.now() : null }); },
   async addStats(id, inc) {
     const up = {}; for (const k of Object.keys(inc)) up["stats." + k] = F.increment(inc[k]);
-    await F.updateDoc(F.doc(db, "profiles", id), up);
+    await F.updateDoc(F.doc(db, col("profiles"), id), up);
   },
-  async addMatch(m) { await F.addDoc(F.collection(db, "matches"), { ...m, at: Date.now() }); },
-  async listMatches() { const q = await F.getDocs(F.collection(db, "matches")); return q.docs.map((d) => ({ id: d.id, ...d.data() })); },
-  async getResults() { const s = await F.getDoc(F.doc(db, "meta", "results")); return s.exists() ? s.data() : null; },
-  async saveResults(r) { await F.setDoc(F.doc(db, "meta", "results"), { ...r, at: Date.now() }); }
+  async addMatch(m) { await F.addDoc(F.collection(db, col("matches")), { ...m, at: Date.now() }); },
+  async listMatches() { const q = await F.getDocs(F.collection(db, col("matches"))); return q.docs.map((d) => ({ id: d.id, ...d.data() })); },
+  async getResults() { const s = await F.getDoc(F.doc(db, "meta", cur === "padel" ? "padel_results" : "results")); return s.exists() ? s.data() : null; },
+  async saveResults(r) { await F.setDoc(F.doc(db, "meta", cur === "padel" ? "padel_results" : "results"), { ...r, at: Date.now() }); }
 };
 
 function nice(e) {
