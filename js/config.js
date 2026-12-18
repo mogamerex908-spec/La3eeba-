@@ -38,7 +38,7 @@ export const TOURNAMENTS = {
     playersPerTeam: 5,
     entryFee: 3000,          // EGP per team
     prizes: { first: 30000, second: 15000, third: 3000 }, // 10x, 5x and 1x the entry fee
-    dateText: "Date to be announced",
+    dateText: "Friday 25 December 2026",
     venueText: "Sheikh Zayed City"
   },
   padel: {
@@ -48,7 +48,7 @@ export const TOURNAMENTS = {
     playersPerTeam: 2,
     entryFee: 1000,          // EGP per team
     prizes: { first: 10000, second: 5000, third: 1000 }, // same ratio as football
-    dateText: "Date to be announced",
+    dateText: "Friday 25 December 2026",
     venueText: "Sheikh Zayed City"
   }
 };
