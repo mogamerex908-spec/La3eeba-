@@ -47,7 +47,7 @@ export const TOURNAMENTS = {
     maxTeams: 16,
     playersPerTeam: 2,
     entryFee: 1000,          // EGP per team
-    prizes: { first: 10000, second: 5000, third: 1000 }, // same ratio as football
+    prizes: { first: 5000, second: 2500, third: 1000 }, // 5x, 2.5x and 1x the entry fee
     dateText: "Wednesday 23 December 2026",
     venueText: "Sheikh Zayed City"
   }
