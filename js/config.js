@@ -49,6 +49,7 @@ export const TOURNAMENTS = {
     entryFee: 1000,          // EGP per team
     prizes: { first: 5000, second: 2500, third: 1000 }, // 5x, 2.5x and 1x the entry fee
     dateText: "Coming soon",
+    payOpen: false,          // change to true when the date is set, to take payments again
     venueText: "Sheikh Zayed City"
   }
 };

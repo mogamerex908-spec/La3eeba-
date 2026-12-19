@@ -205,6 +205,7 @@ function statusBadge(s) {
 function needLogin(put, what) {
   put(`<div class="wrap section"><div class="panel narrow"><h2>${t("Log in first")}</h2><p>${t(what)}</p><div class="row"><a class="btn" href="#signup">${t("Sign up")}</a><a class="btn ghost" href="#login">${t("Log in")}</a></div></div></div>`);
 }
+const payOpen = () => T.payOpen !== false;
 const facts = () => `<ul class="facts"><li><span>${t("Where")}</span><b>${t(T.venueText)}</b></li><li><span>${t("Ages")}</span><b>${ages()}</b></li><li><span>${t("When")}</span><b>${t(T.dateText)}</b></li></ul>`;
 
 // ---------- the two tournaments ----------
@@ -270,7 +271,7 @@ async function home(put) {
 
   <section class="section"><div class="wrap">
     <h2>${t(sport === "padel" ? "Padel prize money" : "Football prize money")}</h2>
-    <p class="mute">${t("Entry is {fee} per team, paid with InstaPay.", { fee: money(T.entryFee) })}</p>
+    <p class="mute">${payOpen() ? t("Entry is {fee} per team, paid with InstaPay.", { fee: money(T.entryFee) }) : t("Entry will be {fee} per team. Payments open when the date is announced.", { fee: money(T.entryFee) })}</p>
     <div class="prizes">
       <div class="prize p1"><span>${t("1st place")}</span><b>${money(T.prizes.first)}</b></div>
       <div class="prize p2"><span>${t("2nd place")}</span><b>${money(T.prizes.second)}</b></div>
@@ -284,7 +285,7 @@ async function home(put) {
       <li><b>${t("Sign up")}</b>${t("Make an account with your email, then choose football or padel.")}</li>
       <li><b>${t("Make your card")}</b>${t("Add your photo, position and skills. Your card levels up as you play.")}</li>
       <li><b>${t("Build your team")}</b>${t(D.tx.build)}</li>
-      <li><b>${t("Pay {fee}", { fee: money(T.entryFee) })}</b>${t("Pay with InstaPay and send the reference number.")}</li>
+      <li><b>${t("Pay {fee}", { fee: money(T.entryFee) })}</b>${t(payOpen() ? "Pay with InstaPay and send the reference number." : "Not open yet. Payments open when the date is announced.")}</li>
       <li><b>${t("Get confirmed")}</b>${t("The organizer checks the payment and your team goes on the tournament page.")}</li>
     </ol>
   </div></section>
@@ -608,7 +609,7 @@ async function myTeam(put) {
 
   const ok = put(`<section class="section"><div class="wrap">
     <h1>${t(sport === "padel" ? "My padel team" : "My football team")}</h1>
-    ${existing ? `<p>${statusBadge(existing.status)}</p>` : `<p class="mute">${t(D.tx.captain, { n: T.playersPerTeam })}</p>`}
+    ${existing ? `<p>${statusBadge(existing.status)}</p>` : `<p class="mute">${t(payOpen() ? D.tx.captain : "You are the captain. Add your partner and save your team. Payments open when the date is announced.", { n: T.playersPerTeam })}</p>`}
     ${full ? `<div class="panel warn"><strong>${t("The tournament is full.")}</strong> ${t("All {n} places are taken. You can still save your team.", { n: T.maxTeams })}</div>` : ""}
     <form id="tf" novalidate>
       <div class="panel grid2">
@@ -624,7 +625,7 @@ async function myTeam(put) {
       ${existing ? `<button class="btn ghost" type="button" id="del">${t("Delete team")}</button><span id="delAsk" class="row" hidden>${t("Delete this team for good?")} <button class="btn sm" type="button" id="delYes">${t("Yes, delete")}</button> <button class="btn ghost sm" type="button" id="delNo">${t("Keep it")}</button></span>` : ""}</div>
     </form>
 
-    <div class="pay-box" id="pay">
+    ${!payOpen() && !pending ? `<div class="pay-box" id="pay"><h2>${t("Payments are not open yet")}</h2><p>${t("The date is coming soon. Save your team now, and pay here when the date is announced. Please do not send any money yet.")}</p></div>` : `<div class="pay-box" id="pay">
       <h2>${t("Pay the entry fee")}</h2>
       <div class="fee">${money(T.entryFee)}</div>
       <p class="mute">${t("One payment per team, by InstaPay.")}</p>
@@ -645,7 +646,7 @@ async function myTeam(put) {
         <p class="err" id="perr"></p>
         <button class="btn" type="submit" ${full ? "disabled" : ""}>${t(pending ? "Update payment details" : "Send payment details")}</button>
       </form>
-    </div>
+    </div>`}
   </div></section>`);
   if (!ok) return;
   const $ = (id) => document.getElementById(id);
@@ -760,13 +761,13 @@ async function myTeam(put) {
 
   $("tf").addEventListener("submit", async (e) => {
     e.preventDefault(); $("terr").textContent = "";
-    try { const list = await saveTeam(); toast(t(complete(list) ? "Team saved. Now pay the entry fee below." : "Team saved. Add all players before paying.")); if (!existing) route(false); }
+    try { const list = await saveTeam(); toast(t(complete(list) ? !payOpen() ? "Team saved." : "Team saved. Now pay the entry fee below." : "Team saved. Add all players before paying.")); if (!existing) route(false); }
     catch (x) { $("terr").textContent = t(x.message); }
   });
 
   let receipt = "";
-  $("p-shot").addEventListener("change", async (e) => { try { receipt = await readImage(e.target.files[0], { square: false, size: 900, quality: 0.7 }); } catch (x) { $("perr").textContent = t(x.message); } });
-  $("pf").addEventListener("submit", async (e) => {
+  if ($("pf")) $("p-shot").addEventListener("change", async (e) => { try { receipt = await readImage(e.target.files[0], { square: false, size: 900, quality: 0.7 }); } catch (x) { $("perr").textContent = t(x.message); } });
+  if ($("pf")) $("pf").addEventListener("submit", async (e) => {
     e.preventDefault(); const perr = $("perr"); perr.textContent = "";
     const ref = $("p-ref").value.trim(), phone = $("p-phone").value.trim();
     const list = collect();
