@@ -25,6 +25,13 @@ export const ADMIN_EMAILS = [
 export const INSTAPAY_LINK = "https://ipn.eg/S/matelda10/instapay/3QfAgj";
 export const INSTAPAY_ADDRESS = "matelda10@instapay";
 
+// Counting visits (PostHog, free). This key is public and can only send, not read.
+// Leave POSTHOG_KEY empty to turn counting off. It runs only on the live site.
+export const POSTHOG_KEY = "phc_wrRXzHT8vbwSmbAAD9YSGxnhFL56GXg7mYyu7GAj5up5";
+export const POSTHOG_HOST = "https://eu.i.posthog.com";
+// The site's address, used in the WhatsApp invites.
+export const SITE_URL = "https://mogamerex908-spec.github.io/La3eeba-/";
+
 // 4) Age limit, by birth year (both tournaments).
 //    Oldest players are born in "from", youngest in "to".
 export const AGE = { from: 2007, to: 2012 };

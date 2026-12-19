@@ -1,6 +1,7 @@
 // La3eeba Tournaments – pages and actions.
 import { getStore } from "./store.js";
-import { TOURNAMENTS, AGE, INSTAPAY_LINK, INSTAPAY_ADDRESS, ADMIN_EMAILS } from "./config.js";
+import { TOURNAMENTS, AGE, INSTAPAY_LINK, INSTAPAY_ADDRESS, ADMIN_EMAILS, SITE_URL } from "./config.js";
+import { track, trackPage } from "./track.js";
 import { SPORTS, sport, D, T, L, useSport, savedSport, ART, ICON } from "./sport.js";
 import { esc, exampleFace, cardHTML, cardData, MIN, MAX, BUDGET, teamRating, longName, posName } from "./cards.js";
 import { t, getLang, setLang, applyDoc, money } from "./i18n.js";
@@ -14,6 +15,14 @@ let typed = {};                 // what is typed in the open form, kept if the p
 const hot = self.claude?.hot;
 
 const color = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "#f2c14e");
+// ---------- WhatsApp: the person picks who to send it to, nothing is sent by the site ----------
+const WA = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.6 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.200Zm4.500-6.100c-.2-.1-1.500-.7-1.700-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.200-.5.1-1.500-.700-2.500-1.400-3.400-3.100-.3-.4.300-.4.700-1.300.1-.2 0-.3 0-.500l-.8-1.800c-.2-.500-.4-.400-.6-.400h-.5c-.2 0-.500.1-.7.300-.900.900-1 2-.6 3.100.900 2.300 2.500 4.100 4.700 5.200 1.600.7 2.300.8 3.100.6.500-.1 1.500-.6 1.700-1.200.2-.6.200-1.100.2-1.200-.1-.1-.3-.2-.5-.3Z"/></svg>`;
+const site = (page, code) => `${SITE_URL}?utm_source=whatsapp&utm_medium=${code ? "code" : "invite"}${page}`;
+const inviteText = () => sport === "padel"
+  ? t("Be my partner in the La3eeba padel cup in Sheikh Zayed! The date is coming soon. Make your free card here, then send me your player code: {url}", { url: site("#padel-home") })
+  : t("Join my team for the La3eeba football cup in Sheikh Zayed, {date}! 5 players, {prize} for the champions. Make your free card here, then send me your player code: {url}", { date: t(T.dateText), prize: money(T.prizes.first), url: site("#home") });
+const codeText = (code) => t("My La3eeba player code is {code}. Add me to your team here: {url}", { code, url: site(L("team"), true) });
+const waBtn = (text, label, from, cls = "") => `<a class="btn wa ${cls}" data-wa="${from}" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">${WA}<span>${t(label)}</span></a>`;
 const initials = (n) => esc(String(n || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase());
 const safeImg = (src) => (typeof src === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src) ? src : "");
 const isAdmin = () => !!me && (S.mode === "preview" || ADMIN_EMAILS.map((e) => e.toLowerCase()).includes((me.email || "").toLowerCase()));
@@ -64,6 +73,7 @@ async function boot() {
   document.getElementById("menuBtn").addEventListener("click", (e) => {
     const open = nav.classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", open);
   });
+  app.addEventListener("click", (e) => { const a = e.target.closest("[data-wa]"); if (a) track("whatsapp_opened", { from: a.dataset.wa, sport, lang: getLang() }); });
   nav.addEventListener("click", (e) => { if (e.target.closest("a")) { nav.classList.remove("open"); document.getElementById("menuBtn").setAttribute("aria-expanded", "false"); } });
   document.getElementById("langBtn").addEventListener("click", () => {
     setLang(getLang() === "ar" ? "en" : "ar");
@@ -136,7 +146,7 @@ async function route(scroll = true) {
   const want = /^(signup|login|logout|choose)$/.test(raw) ? (document.documentElement.dataset.sport || savedSport()) : raw !== h || raw === "padel" ? "padel" : "football";
   useSport(want); S.use(want);
   if (scroll) { window.scrollTo(0, 0); typed = {}; }
-  renderNav();
+  renderNav(); trackPage(raw, sport, getLang());
   try {
     await ready;
     if (my !== tok) return;
@@ -234,7 +244,7 @@ function choose(put) {
     const b = e.target.closest("[data-pick]"); if (!b) return;
     const id = b.dataset.pick;
     try {
-      await S.saveUser(me.uid, { sport: id }); myUser = { ...myUser, sport: id };
+      await S.saveUser(me.uid, { sport: id }); myUser = { ...myUser, sport: id }; track("sport_chosen", { sport: id });
       S.use(id); const has = await S.getProfile(me.uid);
       location.hash = L(has ? "team" : "me", id);
     } catch (x) { document.getElementById("err").textContent = t(x.message); }
@@ -288,6 +298,7 @@ async function home(put) {
       <li><b>${t("Pay {fee}", { fee: money(T.entryFee) })}</b>${t(payOpen() ? "Pay with InstaPay and send the reference number." : "Not open yet. Payments open when the date is announced.")}</li>
       <li><b>${t("Get confirmed")}</b>${t("The organizer checks the payment and your team goes on the tournament page.")}</li>
     </ol>
+    <div class="row mt">${waBtn(inviteText(), sport === "padel" ? "Invite my partner" : "Invite my team", "home")}</div>
   </div></section>
 
   ${conf.length ? `<section class="section pt0"><div class="wrap">
@@ -413,6 +424,8 @@ function rules(put) {
     <p class="mute small">${t("Bronze is under 65, Silver is 65 to 74, Gold is 75 to 84, and Pharaoh is 85 or more.")}</p>
     <h2>${t(D.tx.countTitle)}</h2>
     <p>${t(D.tx.count)}</p>
+    <h2>${t("Your privacy")}</h2>
+    <p>${t("We count visits and sign-up steps to make the site better. We do this without cookies, and without your name, email, phone number or photo.")}</p>
   </div></section>`);
 }
 
@@ -437,8 +450,8 @@ function signup(put) {
     if (p1.length < 6) return (err.textContent = t("Please use a password with at least 6 characters."));
     if (p1 !== p2) return (err.textContent = t("The two passwords are not the same."));
     const b = e.submitter; if (b) b.disabled = true;
-    try { await S.signUp(em, p1); location.hash = "#choose"; toast(t("Welcome! Now choose your tournament.")); }
-    catch (x) { err.textContent = t(x.message); if (b) b.disabled = false; }
+    try { await S.signUp(em, p1); track("account_created", { lang: getLang() }); location.hash = "#choose"; toast(t("Welcome! Now choose your tournament.")); }
+    catch (x) { track("signup_failed", { already_has_account: /already has an account/.test(x.message) }); err.textContent = t(x.message); if (b) b.disabled = false; }
   });
 }
 function login(put) {
@@ -522,7 +535,7 @@ async function myCard(put) {
   const ok = put(`<section class="section"><div class="wrap">
     <h1>${t(sport === "padel" ? (myProfile ? "My padel card" : "Make your padel card") : (myProfile ? "My football card" : "Make your football card"))}</h1>
     <div class="me-grid">
-      <div class="card-col"><div id="prev"></div>${p.code ? `<p class="small code-line">${t("Player code")}: <strong dir="ltr">${esc(p.code)}</strong><br><span class="mute">${t("Give this to your captain.")}</span></p>` : ""}</div>
+      <div class="card-col"><div id="prev"></div>${p.code ? `<p class="small code-line">${t("Player code")}: <strong dir="ltr">${esc(p.code)}</strong><br><span class="mute">${t("Give this to your captain.")}</span></p>${waBtn(codeText(p.code), "Send my code", "card", "sm")}` : ""}</div>
       <div class="panel">
         ${myProfile ? statRow(st) : ""}
         <form id="f" novalidate>
@@ -575,7 +588,7 @@ async function myCard(put) {
     try {
       await S.saveUser(me.uid, { birthYear: +by }); myUser = { ...myUser, birthYear: +by };
       await S.saveProfile(me.uid, data);
-      const first = !myProfile;
+      const first = !myProfile; track(first ? "card_created" : "card_updated", { sport, has_photo: !!d.photo, lang: getLang() });
       myProfile = await S.getProfile(me.uid);
       toast(t(first ? "Your card is ready!" : "Card saved"));
       if (first) location.hash = L("team"); else route();
@@ -618,6 +631,7 @@ async function myTeam(put) {
       </div>
       <h2 class="mt">${t("Lineup")}</h2>
       <p class="mute small">${t(D.tx.tip)}</p>
+      <div class="panel invite"><p>${t(sport === "padel" ? "Invite your partner on WhatsApp. They make a card and send you their code." : "Invite your players on WhatsApp. They make their cards and send you their codes.")}</p>${waBtn(inviteText(), sport === "padel" ? "Invite my partner" : "Invite my team", "team")}</div>
       <p class="age-note">${t("Players must be born from {from} to {to}.", AGE)} ${t("Only you and the organizer can see the birth years.")}</p>
       <div id="slots" class="slots-list"></div>
       <p class="err" id="terr"></p>
@@ -761,7 +775,7 @@ async function myTeam(put) {
 
   $("tf").addEventListener("submit", async (e) => {
     e.preventDefault(); $("terr").textContent = "";
-    try { const list = await saveTeam(); toast(t(complete(list) ? !payOpen() ? "Team saved." : "Team saved. Now pay the entry fee below." : "Team saved. Add all players before paying.")); if (!existing) route(false); }
+    try { const list = await saveTeam(); track("team_saved", { sport, first: !existing, complete: complete(list), players: list.filter((x) => x.name || x.uid).length }); toast(t(complete(list) ? !payOpen() ? "Team saved." : "Team saved. Now pay the entry fee below." : "Team saved. Add all players before paying.")); if (!existing) route(false); }
     catch (x) { $("terr").textContent = t(x.message); }
   });
 
@@ -777,6 +791,7 @@ async function myTeam(put) {
     try {
       await saveTeam({ status: "pending", paymentRef: ref, paidAt: Date.now() });
       await S.savePrivate(me.uid, receipt ? { phone, receipt } : { phone });
+      track("payment_sent", { sport });
       toast(t("Payment details sent. The organizer will check them."));
       route();
     } catch (x) { perr.textContent = t(x.message); }

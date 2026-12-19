@@ -71,6 +71,9 @@ p{margin:0 0 1em}
 .btn.gold:hover{background:#ffd36b}
 .btn.ghost{background:transparent;border-color:var(--line);color:var(--ink)}
 .btn.ghost:hover{border-color:var(--gold);color:var(--gold)}
+.btn.wa{background:#1fa855;color:#04140b;border-color:transparent}
+.btn.wa:hover{background:#2cc468}
+.invite{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:18px}.invite p{margin:0;flex:1 1 260px}
 .btn.sm{min-height:38px;padding:6px 12px;font-size:15px}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
