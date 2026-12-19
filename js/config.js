@@ -48,7 +48,7 @@ export const TOURNAMENTS = {
     playersPerTeam: 2,
     entryFee: 1000,          // EGP per team
     prizes: { first: 5000, second: 2500, third: 1000 }, // 5x, 2.5x and 1x the entry fee
-    dateText: "Wednesday 23 December 2026",
+    dateText: "Coming soon",
     venueText: "Sheikh Zayed City"
   }
 };

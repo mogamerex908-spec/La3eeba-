@@ -119,6 +119,7 @@ const AR = {
   "You need an account to open the admin page.": "تحتاج إلى حساب لتفتح صفحة الإدارة.",
   "Date to be announced": "سيُعلن الموعد لاحقًا",
   "Wednesday 23 December 2026": "الأربعاء 23 ديسمبر 2026",
+  "Coming soon": "قريبًا",
   "Venue to be announced": "سيُعلن المكان لاحقًا",
   "La3eeba Cup – Season 1": "كأس لعيبة – الموسم الأول",
   "Copy": "نسخ",
